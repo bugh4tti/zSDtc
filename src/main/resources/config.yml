@@ -1,0 +1,303 @@
+# ============================================================
+#  zSDtc - Destroy The Core
+#  Colores: &a, &l, HEX con formato #RRGGBB (ej: #FDFF00&lM)
+#  Los DTC se guardan abajo en "dtcs:". Podés editar time, health,
+#  block y schedules a mano y usar /dtc reload.
+# ============================================================
+
+scheduler:
+  utc-offset-hours: -3      # GMT-3 (Argentina). Igual para todo el mundo.
+
+defaults:
+  time: 600                 # segundos que dura el DTC
+  health: 100               # vida del núcleo (golpes)
+  block: "OBSIDIAN"
+  max-region-volume: 1000000
+  max-cores: 256
+  allow-overlap: false
+
+core:
+  hit-damage: 1
+  hit-cooldown-ms: 250
+  reward-mode: "LAST_HIT"   # LAST_HIT (último golpe) | TOP_DAMAGE (más daño)
+  allow-creative: false
+  hit-actionbar: "&c❤ &f{hp}&7/&f{max} &8| &7{dtc}"
+  hit-sound: {key: "entity.arrow.hit_player", volume: 0.8, pitch: 1.4}
+
+items:
+  wand: {material: GOLDEN_AXE, name: "&e&lWand &7de zSDtc", lore: ["&7Clic izquierdo: &fPosición 1", "&7Clic derecho: &fPosición 2"]}
+  start: {material: NETHER_STAR, name: "&6&lActivador &8» &f{dtc}", lore: ["&7Clic derecho para encender el DTC", "&8Ítem único, no se puede duplicar"]}
+
+bossbar:
+  enabled: true
+  title: "&c&l{name} &8» &f{time} &7| &c❤ {hp}/{max}"
+  color: "RED"
+  style: "SEGMENTED_10"
+  progress: "TIME"          # TIME | HEALTH
+  visible-to: "ALL"         # ALL | WORLD | RADIUS | PERMISSION
+  radius: 100
+
+ranking:
+  sort-by: "wins"           # wins | completed | participations | cores | rewards
+  format: "&e#{pos} &f{player} &8- &a{value}"
+  placeholder-format: "&f{player} &7({value})"
+  empty: "&7-"
+
+placeholders:
+  default-dtc: ""
+  time-idle: "--:--"
+  status-on: "&a&lENCENDIDO"
+  status-off: "&c&lAPAGADO"
+  status-paused: "&e&lPAUSADO"
+  none: "&7Sin horario"
+
+announcements:
+  pre-start:
+    enabled: true
+    minutes: [10, 5, 1]
+    audience: "ALL"
+    chat: ["", "&8[&6DTC&8] &fEl DTC &e{dtc} &fcomienza en &e{minutes} minuto(s)&f.", ""]
+    title: ""
+    subtitle: ""
+    actionbar: "&6DTC &f{dtc} &7empieza en &e{minutes} min"
+    sound: {key: "block.note_block.pling", volume: 1.0, pitch: 1.2}
+  start:
+    enabled: true
+    audience: "ALL"
+    chat: ["", "&8[&6DTC&8] &a¡El DTC &e{dtc} &aha comenzado!", "&7Destruí el núcleo &f{block} &7antes de que se acabe el tiempo.", ""]
+    title: "&6&lDTC {dtc}"
+    subtitle: "&f¡Destruí el núcleo!"
+    actionbar: ""
+    fade-in: 10
+    stay: 60
+    fade-out: 10
+    sound: {key: "entity.ender_dragon.growl", volume: 1.0, pitch: 1.0}
+  end:
+    enabled: true
+    audience: "ALL"
+    chat: ["", "&8[&6DTC&8] &cEl DTC &e{dtc} &cterminó sin que nadie destruya el núcleo.", ""]
+    title: "&c&lDTC {dtc}"
+    subtitle: "&7El tiempo se acabó"
+    actionbar: ""
+    sound: {key: "block.beacon.deactivate", volume: 1.0, pitch: 1.0}
+  manual-stop:
+    enabled: true
+    audience: "ALL"
+    chat: ["&8[&6DTC&8] &cEl DTC &e{dtc} &cfue apagado por un administrador."]
+    title: ""
+    subtitle: ""
+    actionbar: ""
+    sound: {key: "block.beacon.deactivate", volume: 1.0, pitch: 0.8}
+  destroyed:
+    enabled: true
+    audience: "ALL"
+    chat: ["", "&8[&6DTC&8] &a¡&f{winner} &adestruyó el núcleo del DTC &e{dtc}&a!", ""]
+    title: "&a&l¡NÚCLEO DESTRUIDO!"
+    subtitle: "&f{winner}"
+    actionbar: ""
+    sound: {key: "entity.generic.explode", volume: 1.0, pitch: 1.0}
+  rewards:
+    enabled: true
+    audience: "ALL"
+    chat: ["&8[&6DTC&8] &f{winner} &7recibió &e{rewards} &7recompensa(s)."]
+    title: ""
+    subtitle: ""
+    actionbar: ""
+    sound: {key: "entity.player.levelup", volume: 1.0, pitch: 1.0}
+
+# Todos los efectos. Por DTC se guardan en dtcs.<nombre>.effects.<fase>
+effects-defaults:
+  start:
+    particle: {enabled: true, type: EXPLOSION, count: 40, speed: 0.1, offset-x: 0.5, offset-y: 0.5, offset-z: 0.5, radius: 2.0, frequency: 5, duration: 40, location: CORE}
+    sound: {enabled: true, key: "entity.ender_dragon.growl", volume: 1.0, pitch: 1.0, audience: ALL, radius: 60}
+  during:
+    particle: {enabled: true, type: SOUL_FIRE_FLAME, count: 24, speed: 0.02, offset-x: 0.2, offset-y: 0.2, offset-z: 0.2, radius: 1.5, frequency: 10, duration: 0, location: CORE}
+    sound: {enabled: false, key: "block.beacon.ambient", volume: 0.5, pitch: 1.0, audience: NEARBY, radius: 30}
+  end:
+    particle: {enabled: true, type: CLOUD, count: 40, speed: 0.05, offset-x: 0.4, offset-y: 0.4, offset-z: 0.4, radius: 1.5, frequency: 5, duration: 30, location: CORE}
+    sound: {enabled: true, key: "block.beacon.deactivate", volume: 1.0, pitch: 1.0, audience: ALL, radius: 60}
+  destroy:
+    particle: {enabled: true, type: EXPLOSION_EMITTER, count: 3, speed: 0.0, offset-x: 0.5, offset-y: 0.5, offset-z: 0.5, radius: 0.0, frequency: 5, duration: 20, location: CORE}
+    sound: {enabled: true, key: "entity.generic.explode", volume: 1.0, pitch: 1.0, audience: ALL, radius: 60}
+  reward:
+    particle: {enabled: true, type: TOTEM_OF_UNDYING, count: 60, speed: 0.3, offset-x: 0.3, offset-y: 0.5, offset-z: 0.3, radius: 0.0, frequency: 5, duration: 20, location: CORE}
+    sound: {enabled: true, key: "entity.player.levelup", volume: 1.0, pitch: 1.0, audience: WINNER, radius: 30}
+
+gui:
+  titles:
+    main: "&8zSDtc &7» &fDTC"
+    info: "&8DTC &7» &f{name}"
+    rewards: "&8Rewards &7» &f{name}"
+    bossbar: "&8BossBar &7» &f{name}"
+    fx: "&8Efectos &7» &f{name}"
+    fx-edit: "&8{phase} &7» &f{name}"
+    pick: "&8{kind} &7» &f{page}/{pages}"
+    top: "&8Top 10"
+  sizes: {info: 36, top: 36}
+  top-slots: [11, 12, 13, 14, 15, 20, 21, 22, 23, 24]
+  reward-lore: ["", "&7Reward: &f{id}", "&cShift + clic derecho: &7eliminar"]
+  dtc-icon:
+    material-on: LIME_CONCRETE
+    material-off: RED_CONCRETE
+    name: "&e&l{name}"
+    lore: ["&7Estado: {status}", "&7Bloque: &f{block}", "&7Duración: &f{time}", "&7Vida: &f{max}", "&7Horarios: &f{schedule}", "&7Próximo: &f{next}", "&7Rewards: &f{rewards}", "", "&eClic para administrar"]
+  items:
+    main-wand: {slot: 45, material: GOLDEN_AXE, name: "&eRecibir Wand", lore: ["&7Hacha para seleccionar la región"]}
+    main-create: {slot: 46, material: EMERALD, name: "&aCrear DTC", lore: ["&7Usa la selección de la Wand", "&7Te pedirá el nombre en el chat"]}
+    main-top: {slot: 52, material: GOLD_INGOT, name: "&6Top 10", lore: ["&7Ranking de jugadores"]}
+    main-close: {slot: 53, material: BARRIER, name: "&cCerrar", lore: []}
+    info-item: {slot: 4, material: PAPER, name: "&e&l{name}", lore: ["&7Estado: {status}", "&7Bloque: &f{block}", "&7Duración: &f{time}", "&7Vida: &f{hp}&7/&f{max}", "&7Tiempo restante: &f{left}", "&7Horarios: &f{schedule}", "&7Próximo: &f{next}", "&7Rewards: &f{rewards}"]}
+    info-start: {slot: 10, material: LIME_DYE, name: "&aEncender", lore: ["&7Enciende el DTC ahora"]}
+    info-stop: {slot: 10, material: RED_DYE, name: "&cApagar", lore: ["&7Apaga el DTC"]}
+    info-pause: {slot: 11, material: CLOCK, name: "&ePausar", lore: ["&7Congela el tiempo"]}
+    info-resume: {slot: 11, material: CLOCK, name: "&aReanudar", lore: ["&7Continúa el tiempo"]}
+    info-block: {slot: 12, material: OBSIDIAN, name: "&6Bloque núcleo", lore: ["&7Actual: &f{block}", "&eClic: &7usar el bloque de tu mano"]}
+    info-time-minus: {slot: 13, material: RED_STAINED_GLASS_PANE, name: "&c- Tiempo", lore: ["&7Actual: &f{time}", "&eClic: &7-1m  &eShift: &7-10m"]}
+    info-time-plus: {slot: 14, material: LIME_STAINED_GLASS_PANE, name: "&a+ Tiempo", lore: ["&7Actual: &f{time}", "&eClic: &7+1m  &eShift: &7+10m"]}
+    info-rewards: {slot: 15, material: CHEST, name: "&bRewards", lore: ["&7Administrar recompensas"]}
+    info-bossbar: {slot: 16, material: DRAGON_HEAD, name: "&dBossBar", lore: ["&7Configurar la BossBar"]}
+    info-effects: {slot: 19, material: FIREWORK_ROCKET, name: "&dEfectos y sonidos", lore: ["&7Editor de partículas y sonidos"]}
+    info-schedule: {slot: 20, material: COMPARATOR, name: "&9Horarios", lore: ["&7Actuales: &f{schedule}", "&eClic: &7agregar horario", "&eShift + derecho: &7borrar todos"]}
+    info-givestart: {slot: 21, material: NETHER_STAR, name: "&6Ítem activador", lore: ["&7Recibís un ítem único que enciende el DTC"]}
+    info-delete: {slot: 25, material: TNT, name: "&4Eliminar DTC", lore: ["&cShift + clic para confirmar"]}
+    info-back: {slot: 31, material: ARROW, name: "&7Volver", lore: []}
+    rewards-add: {slot: 49, material: HOPPER, name: "&aAgregar ítem de mi mano", lore: ["&7Guarda el ítem completo con todos sus datos"]}
+    rewards-back: {slot: 45, material: ARROW, name: "&7Volver", lore: []}
+    bb-toggle: {slot: 10, material: LEVER, name: "&eBossBar: &f{value}", lore: ["&7Clic para activar/desactivar"]}
+    bb-color: {slot: 11, material: PINK_DYE, name: "&eColor: &f{value}", lore: ["&7Clic para cambiar"]}
+    bb-style: {slot: 12, material: SHEARS, name: "&eEstilo: &f{value}", lore: ["&7Clic para cambiar segmentos"]}
+    bb-title: {slot: 13, material: NAME_TAG, name: "&eTítulo", lore: ["&7Actual: &f{value}", "&7Usa {name} {time} {hp} {max}", "&eClic: &7cambiar por chat"]}
+    bb-view: {slot: 14, material: ENDER_EYE, name: "&eVisible para: &f{value}", lore: ["&7ALL, WORLD, RADIUS, PERMISSION", "&7Permiso: zsdtc.bossbar.view.<dtc>"]}
+    bb-progress: {slot: 15, material: EXPERIENCE_BOTTLE, name: "&eProgreso: &f{value}", lore: ["&7TIME o HEALTH"]}
+    bb-radius: {slot: 16, material: COMPASS, name: "&eRadio: &f{value}", lore: ["&eClic izq: &7+10  &eClic der: &7-10"]}
+    bb-back: {slot: 22, material: ARROW, name: "&7Volver", lore: []}
+    fx-phase: {slot: 10, material: BLAZE_POWDER, name: "&e{phase}", lore: ["&7Clic para editar partículas y sonido"]}
+    fxp-back: {slot: 22, material: ARROW, name: "&7Volver", lore: []}
+    fx-p-pick: {slot: 0, material: FIREWORK_STAR, name: "&dPartícula: &f{value}", lore: ["&7Clic para elegir (todas las disponibles)"]}
+    fx-p-toggle: {slot: 1, material: LEVER, name: "&ePartícula activa: &f{value}", lore: ["&7Clic para alternar"]}
+    fx-p-count: {slot: 2, material: GLOWSTONE_DUST, name: "&eCantidad: &f{value}", lore: ["&eIzq: &7+1  &eDer: &7-1  &eShift: &7x10"]}
+    fx-p-speed: {slot: 3, material: SUGAR, name: "&eVelocidad: &f{value}", lore: ["&eIzq: &7+0.01  &eDer: &7-0.01  &eShift: &7x10"]}
+    fx-p-ox: {slot: 4, material: RED_DYE, name: "&eDesplazamiento X: &f{value}", lore: ["&eIzq: &7+0.1  &eDer: &7-0.1  &eShift: &7x10"]}
+    fx-p-oy: {slot: 5, material: LIME_DYE, name: "&eDesplazamiento Y: &f{value}", lore: ["&eIzq: &7+0.1  &eDer: &7-0.1  &eShift: &7x10"]}
+    fx-p-oz: {slot: 6, material: BLUE_DYE, name: "&eDesplazamiento Z: &f{value}", lore: ["&eIzq: &7+0.1  &eDer: &7-0.1  &eShift: &7x10"]}
+    fx-p-radius: {slot: 7, material: HEART_OF_THE_SEA, name: "&eRadio: &f{value}", lore: ["&eIzq: &7+0.5  &eDer: &7-0.5  &eShift: &7x10", "&70 = sin anillo"]}
+    fx-p-freq: {slot: 8, material: REPEATER, name: "&eFrecuencia (ticks): &f{value}", lore: ["&eIzq: &7+1  &eDer: &7-1  &eShift: &7x10"]}
+    fx-p-duration: {slot: 9, material: CLOCK, name: "&eDuración (ticks): &f{value}", lore: ["&eIzq: &7+5  &eDer: &7-5  &eShift: &7x10", "&70 = una sola vez"]}
+    fx-p-loc: {slot: 10, material: COMPASS, name: "&eUbicación: &f{value}", lore: ["&7CORE (en cada núcleo) o CENTER (centro de la región)"]}
+    fx-s-pick: {slot: 27, material: NOTE_BLOCK, name: "&bSonido: &f{value}", lore: ["&7Clic para elegir (todos los disponibles)"]}
+    fx-s-toggle: {slot: 28, material: LEVER, name: "&eSonido activo: &f{value}", lore: ["&7Clic para alternar"]}
+    fx-s-vol: {slot: 29, material: JUKEBOX, name: "&eVolumen: &f{value}", lore: ["&eIzq: &7+0.1  &eDer: &7-0.1  &eShift: &7x10"]}
+    fx-s-pitch: {slot: 30, material: BELL, name: "&ePitch: &f{value}", lore: ["&eIzq: &7+0.1  &eDer: &7-0.1  &eShift: &7x10"]}
+    fx-s-aud: {slot: 31, material: PLAYER_HEAD, name: "&eAudiencia: &f{value}", lore: ["&7ALL, WORLD, NEARBY, WINNER"]}
+    fx-s-radius: {slot: 32, material: COMPASS, name: "&eRadio audiencia: &f{value}", lore: ["&eIzq: &7+5  &eDer: &7-5  &eShift: &7x10", "&7Solo para NEARBY"]}
+    fx-preview: {slot: 46, material: SPYGLASS, name: "&aVista previa", lore: ["&7Muestra el efecto y el sonido frente a vos"]}
+    fx-reset: {slot: 47, material: SUSPICIOUS_STEW, name: "&eRestaurar valores predeterminados", lore: ["&7Borra la personalización de esta fase"]}
+    fx-save: {slot: 51, material: LIME_CONCRETE, name: "&a&lGuardar", lore: ["&7Guarda los cambios en config.yml"]}
+    fx-cancel: {slot: 52, material: RED_CONCRETE, name: "&c&lCancelar", lore: ["&7Descarta los cambios"]}
+    pick-entry: {material: FIREWORK_STAR, name: "&f{value}", lore: ["&eClic izq: &7elegir", "&eClic der: &7probar"]}
+    pick-prev: {slot: 45, material: ARROW, name: "&7Página anterior", lore: []}
+    pick-search: {slot: 48, material: OAK_SIGN, name: "&eBuscar", lore: ["&7Filtro: &f{filter}", "&7Clic para buscar por chat"]}
+    pick-back: {slot: 49, material: BARRIER, name: "&cVolver al editor", lore: []}
+    pick-clear: {slot: 50, material: PAPER, name: "&7Quitar filtro", lore: []}
+    pick-next: {slot: 53, material: ARROW, name: "&7Página siguiente", lore: []}
+    top-entry: {material: PLAYER_HEAD, name: "&e#{pos} &f{player}", lore: ["&7Valor: &a{value}"]}
+    top-back: {slot: 31, material: ARROW, name: "&7Volver", lore: []}
+
+messages:
+  prefix: "#FF3B3B&lz#FF593B&lS#FF773B&lD#FF953B&lt#FFB33B&lc &8» &7"
+  no-permission: "&cNo tenés permiso para eso."
+  players-only: "&cSolo jugadores."
+  usage: "&cUso: &f{usage}"
+  help:
+    - "&6&lzSDtc &7- Destroy The Core"
+    - "&e/dtc wand &7- Recibir la Wand"
+    - "&e/dtc create <dtc> &7- Crear con la selección"
+    - "&e/dtc delete|start|stop|forcestop|pause|resume <dtc>"
+    - "&e/dtc setblock <dtc> <bloque> &7| &e/dtc settime <dtc> <tiempo>"
+    - "&e/dtc givestart <dtc> [jugador] &7- Ítem activador"
+    - "&e/dtc reward <dtc> <nombre> &7| &e/dtc reward remove|list <dtc>"
+    - "&e/dtc schedule <dtc> <HH:mm> &7| &e/dtc schedule remove <dtc> [HH:mm]"
+    - "&e/dtc gui &7| &e/dtc effects <dtc> &7| &e/dtc info <dtc> &7| &e/dtc list"
+    - "&e/dtc top &7| &e/dtc stats [jugador] &7| &e/dtc stats reset <jugador|all>"
+    - "&e/dtc reload"
+  not-found: "&cNo existe ese DTC."
+  invalid-name: "&cNombre inválido (letras, números, _ y -, máx. 32)."
+  exists: "&cYa existe un DTC con ese nombre."
+  no-selection: "&cPrimero seleccioná dos posiciones con la Wand."
+  diff-world: "&cLas dos posiciones deben estar en el mismo mundo."
+  too-big: "&cLa región es demasiado grande."
+  overlap: "&cLa región se superpone con otro DTC."
+  created: "&aDTC &f{dtc} &acreado. Usá &f/dtc setblock &ay &f/dtc settime&a."
+  deleted: "&cDTC &f{dtc} &celiminado."
+  already-running: "&cEl DTC &f{dtc} &cya está encendido."
+  not-running: "&cEl DTC &f{dtc} &cno está encendido."
+  world-missing: "&cEl mundo del DTC &f{dtc} &cno está cargado."
+  no-core: "&cNo hay bloques del núcleo dentro de la región de &f{dtc}&c."
+  too-many-cores: "&cHay demasiados bloques núcleo en la región de &f{dtc}&c."
+  started: "&aDTC &f{dtc} &aencendido."
+  stopped: "&cDTC &f{dtc} &capagado."
+  forcestopped: "&cDTC &f{dtc} &cdetenido a la fuerza."
+  paused: "&eDTC &f{dtc} &epausado."
+  resumed: "&aDTC &f{dtc} &areanudado."
+  not-paused: "&cEl DTC no está pausado."
+  block-set: "&aBloque núcleo de &f{dtc}&a: &f{block}&a. Aplica desde la próxima activación."
+  invalid-block: "&cBloque inválido."
+  time-set: "&aDuración de &f{dtc}&a: &f{time}&a."
+  invalid-time: "&cTiempo inválido. Ej: 30s, 10m, 1h30m."
+  givestart: "&aRecibiste el activador de &f{dtc}&a."
+  start-item-invalid: "&cEse ítem ya no es válido."
+  reward-added: "&aReward &f{reward} &aagregada a &f{dtc}&a."
+  reward-removed: "&cReward &f{reward} &celiminada."
+  reward-exists: "&cYa existe una reward con ese nombre."
+  reward-not-found: "&cNo existe esa reward."
+  invalid-reward-name: "&cNombre de reward inválido."
+  no-item: "&cTenés que tener un ítem en la mano."
+  reward-header: "&6Rewards de &f{dtc}&6:"
+  reward-line: " &8- &f{reward} &7x{amount} &8({material})"
+  schedule-added: "&aHorario &f{time} &a(GMT-3) agregado a &f{dtc}&a."
+  schedule-removed: "&cHorario(s) de &f{dtc} &celiminado(s)."
+  schedule-invalid: "&cHora inválida. Usá HH:mm (GMT-3)."
+  schedule-exists: "&cEse horario ya existe."
+  reloaded: "&aConfiguración recargada."
+  pos-set: "&aPosición &f{n} &aguardada: &f{pos}"
+  wand-given: "&aRecibiste la Wand."
+  core-protected: "&cEste bloque está protegido por el DTC."
+  core-paused: "&eEl DTC está pausado."
+  pending-delivered: "&aRecibiste tus recompensas pendientes."
+  prompt-create: "&eEscribí en el chat el nombre del nuevo DTC (o &fcancel&e)."
+  prompt-title: "&eEscribí el nuevo título de la BossBar (o &fcancel&e)."
+  prompt-schedule: "&eEscribí la hora HH:mm en GMT-3 (o &fcancel&e)."
+  prompt-search: "&eEscribí el texto a buscar (o &fcancel&e)."
+  prompt-cancelled: "&cCancelado."
+  confirm-delete: "&cUsá &fShift + clic &cpara confirmar."
+  list-header: "&6DTC existentes:"
+  list-line: " &8- &f{dtc} {status} &7(bloque &f{block}&7, &f{time}&7)"
+  list-empty: "&7No hay DTC creados."
+  top-header: "&6&lTop 10 &7(&f{field}&7)"
+  top-empty: "&7Todavía no hay estadísticas."
+  player-not-found: "&cJugador no encontrado."
+  stats:
+    - "&6Estadísticas de &f{player}"
+    - " &7Ganados: &f{wins}"
+    - " &7Completados: &f{completed}"
+    - " &7Participaciones: &f{participations}"
+    - " &7Núcleos destruidos: &f{cores}"
+    - " &7Recompensas obtenidas: &f{rewards}"
+  stats-reset: "&cEstadísticas de &f{player} &creiniciadas."
+  stats-reset-all: "&cTodas las estadísticas fueron reiniciadas."
+  fx-saved: "&aEfectos guardados."
+  fx-reset: "&eEfectos restaurados."
+  fx-cancelled: "&cCambios descartados."
+  need-block-hand: "&cTenés que tener un bloque en la mano."
+  info:
+    - "&6&l{dtc}"
+    - " &7Estado: {status}"
+    - " &7Bloque: &f{block}"
+    - " &7Duración: &f{time}"
+    - " &7Vida: &f{hp}&7/&f{max}"
+    - " &7Tiempo restante: &f{left}"
+    - " &7Horarios (GMT-3): &f{schedule}"
+    - " &7Próxima activación: &f{next}"
+    - " &7Rewards: &f{rewards}"
+
+dtcs: {}
