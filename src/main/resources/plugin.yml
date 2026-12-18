@@ -1,0 +1,58 @@
+name: zSDtc
+version: ${project.version}
+main: com.zs.zsdtc.ZSDtc
+api-version: '1.21'
+author: Bughatti
+description: Destroy The Core
+softdepend: [PlaceholderAPI]
+
+commands:
+  zsdtc:
+    aliases: [dtc]
+    description: Comando principal de Destroy The Core
+    usage: /<command>
+
+permissions:
+  zsdtc.admin:
+    description: Acceso total a zSDtc
+    default: op
+    children:
+      zsdtc.manage: true
+      zsdtc.config: true
+      zsdtc.rewards: true
+      zsdtc.scheduler: true
+      zsdtc.effects: true
+      zsdtc.gui: true
+      zsdtc.info: true
+      zsdtc.ranking: true
+      zsdtc.ranking.reset: true
+  zsdtc.manage:
+    description: Gestión de DTC (wand, create, delete, start, stop, pause, givestart)
+    default: op
+  zsdtc.config:
+    description: Configuración (setblock, settime, reload, bossbar)
+    default: op
+  zsdtc.rewards:
+    description: Administrar rewards
+    default: op
+  zsdtc.scheduler:
+    description: Administrar horarios
+    default: op
+  zsdtc.effects:
+    description: Editor de efectos y sonidos
+    default: op
+  zsdtc.gui:
+    description: Abrir el menú de administración
+    default: op
+  zsdtc.info:
+    description: Ver info y lista de DTC
+    default: true
+  zsdtc.ranking:
+    description: Ver top y estadísticas
+    default: true
+  zsdtc.ranking.reset:
+    description: Reiniciar estadísticas
+    default: op
+  zsdtc.bossbar.view:
+    description: Ver la BossBar de los DTC
+    default: true
