@@ -2,8 +2,8 @@ package com.zs.zsdtc.listener;
 
 import com.zs.zsdtc.ZSDtc;
 import com.zs.zsdtc.manager.DtcManager;
+import com.zs.zsdtc.model.Dtc;
 import org.bukkit.block.Block;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -33,10 +33,14 @@ public class ProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onBreak(BlockBreakEvent e) {
-        if (m.isCore(e.getBlock())) {
-            e.setCancelled(true);
-            e.setDropItems(false);
-            e.setExpToDrop(0);
+        Dtc d = m.coreAt(e.getBlock());
+        if (d == null) return;
+        e.setCancelled(true);
+        e.setDropItems(false);
+        e.setExpToDrop(0);
+        // En modo BREAK cada intento de minar el bloque cuenta como golpe (con la Wand no).
+        if (!pl.items().isWand(e.getPlayer().getInventory().getItemInMainHand())) {
+            m.hitBreak(e.getPlayer(), d);
         }
     }
 
@@ -110,4 +114,4 @@ public class ProtectionListener implements Listener {
     public void onGrow(StructureGrowEvent e) {
         e.getBlocks().removeIf(bs -> m.isCore(bs.getBlock()));
     }
-  }
+}
