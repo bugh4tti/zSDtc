@@ -39,6 +39,7 @@ public class DtcManager {
     private final Map<UUID, Location[]> sel = new HashMap<>();
     private BukkitTask ticker;
     private int tickCount;
+    private boolean ready;
 
     public DtcManager(ZSDtc pl) {
         this.pl = pl;
@@ -46,6 +47,19 @@ public class DtcManager {
 
     public static long key(int x, int y, int z) {
         return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (long) (y & 0xFFF);
+    }
+
+    private boolean keepBlock() {
+        return pl.getConfig().getBoolean("core.keep-block-after-finish", true);
+    }
+
+    /** Formato del contador según countdown.format (MM:SS por defecto). */
+    public String fmt(long sec) {
+        sec = Math.max(0, sec);
+        String f = pl.getConfig().getString("countdown.format", "MM:SS").toUpperCase();
+        if (f.equals("HH:MM:SS")) return String.format("%02d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60);
+        if (f.equals("AUTO")) return Text.time(sec);
+        return String.format("%02d:%02d", sec / 60, sec % 60);
     }
 
     // ------------------------------------------------------------------ carga / guardado
@@ -79,11 +93,14 @@ public class DtcManager {
         for (Iterator<Map.Entry<String, Dtc>> it = dtcs.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<String, Dtc> e = it.next();
             if (!seen.contains(e.getKey())) {
-                finish(e.getValue(), Reason.FORCE, null);
+                Dtc old = e.getValue();
+                finish(old, Reason.FORCE, null);
+                unindex(old);
                 it.remove();
             }
         }
         loadSelections();
+        if (ready) refreshAll();
     }
 
     public void save(Dtc d) {
@@ -173,14 +190,16 @@ public class DtcManager {
         Material mt = Material.matchMaterial(pl.getConfig().getString("defaults.block", "OBSIDIAN"));
         d.block = mt != null && mt.isBlock() ? mt : Material.OBSIDIAN;
         d.time = pl.getConfig().getInt("defaults.time", 600);
-        d.health = pl.getConfig().getInt("defaults.health", 100);
+        d.health = Math.max(1, pl.getConfig().getInt("defaults.health", 100));
         dtcs.put(name.toLowerCase(), d);
         save(d);
+        refreshCores(d);
         return null;
     }
 
     public void delete(Dtc d) {
         finish(d, Reason.FORCE, null);
+        unindex(d);
         dtcs.remove(d.name.toLowerCase());
         pl.getConfig().set("dtcs." + d.name, null);
         pl.saveConfig();
@@ -191,14 +210,32 @@ public class DtcManager {
 
     public String setBlock(Dtc d, Material m) {
         if (m == null || !m.isBlock() || m.isAir()) return "invalid-block";
+        if (d.running) return "block-running";
         d.block = m;
         save(d);
+        refreshCores(d);
         return null;
     }
 
     public void setTime(Dtc d, int seconds) {
         d.time = Math.max(1, seconds);
         save(d);
+    }
+
+    /** Vida máxima en corazones. Si el DTC está encendido conserva el daño ya hecho. */
+    public String setHealth(Dtc d, int value) {
+        int max = pl.getConfig().getInt("core.max-health", 100000);
+        if (value < 1 || value > max) return "invalid-health";
+        int old = d.health;
+        d.health = value;
+        if (d.running) {
+            d.hp = Math.max(1, Math.min(value, d.hp + (value - old)));
+            int interval = Math.max(1, pl.getConfig().getInt("health-alerts.interval", 10));
+            d.alertLevel = Math.max(0, (value - d.hp) / interval);
+            persist(d);
+        }
+        save(d);
+        return null;
     }
 
     // ------------------------------------------------------------------ índice de núcleos / protección
@@ -232,6 +269,18 @@ public class DtcManager {
         for (Location l : d.cores) m.remove(key(l.getBlockX(), l.getBlockY(), l.getBlockZ()));
     }
 
+    /** Re-escanea la región y deja protegidos los bloques núcleo (también con el DTC apagado). */
+    public void refreshCores(Dtc d) {
+        unindex(d);
+        World w = Bukkit.getWorld(d.world);
+        d.cores = w == null ? new ArrayList<>() : scan(d, w);
+        if (d.running || keepBlock()) index(d);
+    }
+
+    public void refreshAll() {
+        for (Dtc d : dtcs.values()) if (!d.running) refreshCores(d);
+    }
+
     public Dtc coreAt(Block b) {
         Map<Long, Dtc> m = index.get(b.getWorld().getName());
         if (m == null) return null;
@@ -252,11 +301,14 @@ public class DtcManager {
         if (cores.isEmpty()) return "no-core";
         if (cores.size() > pl.getConfig().getInt("defaults.max-cores", 256)) return "too-many-cores";
         if (!d.lastRun.isEmpty()) pl.data().set("delivered." + d.lastRun, null);
+        unindex(d);
         d.running = true;
         d.paused = false;
         d.runId = UUID.randomUUID().toString();
         d.lastRun = d.runId;
         d.hp = d.health;
+        d.alertLevel = 0;
+        d.lastSec = -1;
         d.damage.clear();
         d.lastHitter = null;
         d.totalMillis = d.time * 1000L;
@@ -300,17 +352,19 @@ public class DtcManager {
         if (!d.running || !d.paused) return false;
         d.endMillis = System.currentTimeMillis() + d.pausedRemaining;
         d.paused = false;
+        d.lastSec = -1;
         pl.fx().startDuring(d);
         persist(d);
         pl.saveData();
         return true;
     }
 
+    /** Finaliza el DTC. El bloque NO se toca: queda en su lugar y (por defecto) protegido. */
     public void finish(Dtc d, Reason r, UUID unused) {
         if (!d.running) return;
         d.running = false;
         d.paused = false;
-        unindex(d);
+        if (!keepBlock()) unindex(d);
         pl.bars().remove(d);
         pl.fx().stopDuring(d);
         Map<String, String> ph = ph(d);
@@ -349,6 +403,7 @@ public class DtcManager {
         for (UUID u : d.damage.keySet()) pl.stats().add(u, "completed", 1);
         if (last != null) pl.stats().add(last, "cores", 1);
         if (win != null) pl.stats().add(win, "wins", 1);
+        pl.stats().save();
         String wn = win == null ? "-" : name(win);
         ph.put("winner", wn);
         pl.announce().fire("destroyed", d, ph);
@@ -371,8 +426,24 @@ public class DtcManager {
 
     // ------------------------------------------------------------------ golpes al núcleo
 
+    private String mode() {
+        return pl.getConfig().getString("core.damage-mode", "CLICK");
+    }
+
+    /** Golpe por clic izquierdo (modo CLICK). */
     public void hit(Player p, Dtc d) {
-        if (!d.running) return;
+        if (!"CLICK".equalsIgnoreCase(mode())) return;
+        doHit(p, d);
+    }
+
+    /** Golpe por intento de minar/romper el bloque (modo BREAK). */
+    public void hitBreak(Player p, Dtc d) {
+        if (!"BREAK".equalsIgnoreCase(mode())) return;
+        doHit(p, d);
+    }
+
+    private void doHit(Player p, Dtc d) {
+        if (!d.running || d.hp <= 0) return;
         if (d.paused) {
             pl.msg(p, "core-paused");
             return;
@@ -383,27 +454,62 @@ public class DtcManager {
         Long last = hitCd.get(p.getUniqueId());
         if (last != null && now - last < pl.getConfig().getLong("core.hit-cooldown-ms", 250)) return;
         hitCd.put(p.getUniqueId(), now);
-        int dmg = Math.max(1, pl.getConfig().getInt("core.hit-damage", 1));
+
+        int dmg = Math.min(d.hp, Math.max(1, pl.getConfig().getInt("core.hit-damage", 1)));
+        if (dmg <= 0) return;
         UUID u = p.getUniqueId();
         if (!d.damage.containsKey(u)) pl.stats().add(u, "participations", 1);
         d.damage.merge(u, dmg, Integer::sum);
         d.lastHitter = u;
-        d.hp = Math.max(0, d.hp - dmg);
-        if (d.hp <= 0) {
-            finish(d, Reason.DESTROYED, null);
-            return;
-        }
-        persist(d);
-        String bar = pl.getConfig().getString("core.hit-actionbar", "");
-        if (!bar.isEmpty()) {
-            p.spigot().sendMessage(ChatMessageType.ACTION_BAR,
-                    TextComponent.fromLegacyText(Text.c(Text.rep(bar, ph(d)))));
-        }
+        d.hp -= dmg;
+
+        Map<String, String> ph = ph(d);
+        ph.put("player", p.getName());
+        ph.put("damage", String.valueOf(dmg));
+        ph.put("hearts", dmg == 1 ? "corazón" : "corazones");
+        sendFeedback(p, ph);
+
         String sk = pl.getConfig().getString("core.hit-sound.key", "");
         if (!sk.isEmpty()) {
             p.playSound(p.getLocation(), sk,
                     (float) pl.getConfig().getDouble("core.hit-sound.volume", 1.0),
                     (float) pl.getConfig().getDouble("core.hit-sound.pitch", 1.0));
+        }
+
+        if (d.hp <= 0) {
+            finish(d, Reason.DESTROYED, null);
+            return;
+        }
+        healthAlerts(d, p);
+        persist(d);
+    }
+
+    /** Mensaje privado: solo para quien hizo daño. */
+    private void sendFeedback(Player p, Map<String, String> ph) {
+        ConfigurationSection s = pl.getConfig().getConfigurationSection("damage-feedback");
+        if (s == null || !s.getBoolean("enabled", true)) return;
+        String chat = s.getString("chat", "");
+        if (!chat.isEmpty()) p.sendMessage(Text.c(Text.rep(chat, ph)));
+        String bar = s.getString("actionbar", "");
+        if (!bar.isEmpty()) {
+            p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(Text.c(Text.rep(bar, ph))));
+        }
+    }
+
+    /** Aviso global cada X corazones perdidos. Un solo aviso por umbral, aunque un golpe cruce varios. */
+    private void healthAlerts(Dtc d, Player p) {
+        if (!pl.getConfig().getBoolean("health-alerts.enabled", true)) return;
+        int interval = Math.max(1, pl.getConfig().getInt("health-alerts.interval", 10));
+        int reached = (d.health - d.hp) / interval;
+        while (d.alertLevel < reached) {
+            d.alertLevel++;
+            int threshold = d.health - d.alertLevel * interval;
+            if (threshold <= 0) break;
+            Map<String, String> ph = ph(d);
+            ph.put("threshold", String.valueOf(threshold));
+            ph.put("lost", String.valueOf(d.health - d.hp));
+            ph.put("player", p.getName());
+            pl.announce().fire("health-lost", d, ph);
         }
     }
 
@@ -495,6 +601,7 @@ public class DtcManager {
             pl.data().set(p + "total", d.totalMillis);
             pl.data().set(p + "run-id", d.runId);
             pl.data().set(p + "hp", d.hp);
+            pl.data().set(p + "alert", d.alertLevel);
             pl.data().set(p + "last-hitter", d.lastHitter == null ? null : d.lastHitter.toString());
             pl.data().set(p + "damage", null);
             for (Map.Entry<UUID, Integer> e : d.damage.entrySet()) pl.data().set(p + "damage." + e.getKey(), e.getValue());
@@ -508,10 +615,14 @@ public class DtcManager {
             String lk = d.name.toLowerCase();
             d.lastRun = pl.data().getString("last-run." + lk, "");
             ConfigurationSection r = pl.data().getConfigurationSection("runtime." + lk);
-            if (r == null || !r.getBoolean("running")) continue;
+            boolean was = r != null && r.getBoolean("running");
             World w = Bukkit.getWorld(d.world);
-            List<Location> cores = w == null ? new ArrayList<>() : scan(d, w);
-            if (cores.isEmpty()) {
+            d.cores = w == null ? new ArrayList<>() : scan(d, w);
+            if (!was) {
+                if (keepBlock()) index(d);
+                continue;
+            }
+            if (d.cores.isEmpty()) {
                 pl.data().set("runtime." + lk, null);
                 continue;
             }
@@ -523,6 +634,8 @@ public class DtcManager {
             d.runId = r.getString("run-id", UUID.randomUUID().toString());
             d.lastRun = d.runId;
             d.hp = r.getInt("hp", d.health);
+            d.alertLevel = r.getInt("alert", 0);
+            d.lastSec = -1;
             d.damage.clear();
             try {
                 String lh = r.getString("last-hitter");
@@ -531,14 +644,18 @@ public class DtcManager {
                 if (ds != null) for (String k : ds.getKeys(false)) d.damage.put(UUID.fromString(k), ds.getInt(k));
             } catch (IllegalArgumentException ignored) {
             }
-            d.cores = cores;
             index(d);
             pl.bars().create(d);
             pl.fx().startDuring(d);
             if (!d.paused && d.endMillis <= System.currentTimeMillis()) finish(d, Reason.EXPIRED, null);
         }
+        ready = true;
     }
 
+    /**
+     * Corre 5 veces por segundo pero el tiempo sale SIEMPRE del reloj real (endMillis).
+     * La BossBar se refresca cuando cambia el segundo mostrado, así no se atrasa ni se acelera.
+     */
     public void startTicker() {
         ticker = Bukkit.getScheduler().runTaskTimer(pl, () -> {
             long now = System.currentTimeMillis();
@@ -549,10 +666,14 @@ public class DtcManager {
                     finish(d, Reason.EXPIRED, null);
                     continue;
                 }
-                pl.bars().update(d);
-                if (tickCount % 5 == 0) persist(d);
+                long sec = d.remainingSeconds();
+                if (sec != d.lastSec || (d.paused && tickCount % 5 == 0)) {
+                    d.lastSec = sec;
+                    pl.bars().update(d);
+                }
+                if (tickCount % 25 == 0) persist(d);
             }
-        }, 20L, 20L);
+        }, 4L, 4L);
     }
 
     public void shutdown() {
@@ -574,18 +695,20 @@ public class DtcManager {
 
     public Map<String, String> ph(Dtc d) {
         Map<String, String> m = new HashMap<>();
+        int cur = d.running ? d.hp : d.health;
         m.put("dtc", d.name);
         m.put("name", d.name);
         m.put("block", d.block.name());
-        m.put("time", Text.time(d.time));
-        m.put("left", Text.time(d.running ? d.remaining() / 1000 : d.time));
-        m.put("hp", String.valueOf(d.running ? d.hp : d.health));
+        m.put("time", fmt(d.time));
+        m.put("left", fmt(d.running ? d.remainingSeconds() : d.time));
+        m.put("hp", String.valueOf(cur));
         m.put("max", String.valueOf(d.health));
-        m.put("percent", String.valueOf(d.health <= 0 ? 0 : (int) (100.0 * (d.running ? d.hp : d.health) / d.health)));
+        m.put("percent", String.valueOf(d.health <= 0 ? 0 : (int) Math.round(100.0 * cur / d.health)));
+        m.put("heart", pl.getConfig().getString("display.heart", "❤"));
         m.put("next", pl.schedule().nextText(d));
         m.put("rewards", String.valueOf(rewardMap(d).size()));
         m.put("status", statusText(d));
         m.put("schedule", d.schedules.isEmpty() ? Text.c(pl.getConfig().getString("placeholders.none", "-")) : String.join(", ", d.schedules));
         return m;
     }
-                           }
+}
