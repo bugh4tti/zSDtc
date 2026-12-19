@@ -31,7 +31,7 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
             .map(m -> m.name().toLowerCase()).sorted().toList();
 
     static {
-        for (String s : new String[]{"wand", "create", "delete", "start", "stop", "forcestop", "pause", "resume", "givestart"}) PERMS.put(s, "zsdtc.manage");
+        for (String s : new String[]{"wand", "create", "delete", "start", "stop", "forcestop", "pause", "resume", "givestart", "hologram"}) PERMS.put(s, "zsdtc.manage");
         PERMS.put("setblock", "zsdtc.config");
         PERMS.put("settime", "zsdtc.config");
         PERMS.put("sethealth", "zsdtc.config");
@@ -201,6 +201,17 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
             }
             case "reward" -> reward(s, a);
             case "schedule" -> schedule(s, a);
+            case "hologram" -> {
+                boolean ok;
+                if (a.length >= 2) {
+                    Dtc d = dtc(s, a, 1);
+                    if (d == null) return true;
+                    ok = pl.holos().refresh(d);
+                } else {
+                    ok = pl.holos().syncAll(true);
+                }
+                pl.msg(s, ok ? "hologram-refreshed" : "hologram-none");
+            }
             case "gui" -> {
                 Player p = player(s);
                 if (p == null) return true;
@@ -215,7 +226,9 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
             }
             case "reload" -> {
                 pl.reloadConfig();
+                pl.schedule().migrate();
                 m.load();
+                pl.holos().syncAll(true);
                 pl.msg(s, "reloaded");
             }
             case "info" -> {
@@ -292,32 +305,90 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
 
     private void schedule(CommandSender s, String[] a) {
         ScheduleManager sm = pl.schedule();
-        if (a.length >= 2 && a[1].equalsIgnoreCase("remove")) {
-            if (a.length < 3) {
-                usage(s, "/dtc schedule remove <dtc> [HH:mm]");
-                return;
+        String zone = sm.zone().getId();
+        String f = a.length >= 2 ? a[1].toLowerCase() : "";
+
+        switch (f) {
+            case "add" -> {
+                if (a.length < 4) {
+                    usage(s, "/dtc schedule add <dtc> <HH:mm>");
+                    return;
+                }
+                addSchedule(s, a[2], a[3]);
             }
-            Dtc d = m.get(a[2]);
-            if (d == null) {
-                pl.msg(s, "not-found");
-                return;
+            case "remove" -> {
+                if (a.length < 3) {
+                    usage(s, "/dtc schedule remove <dtc> [HH:mm]");
+                    return;
+                }
+                Dtc d = m.get(a[2]);
+                if (d == null) {
+                    pl.msg(s, "not-found");
+                    return;
+                }
+                if (sm.remove(d, a.length >= 4 ? a[3] : null)) pl.msg(s, "schedule-removed", "dtc", d.name);
+                else pl.msg(s, a.length >= 4 ? "schedule-not-found" : "schedule-none", "dtc", d.name);
             }
-            if (sm.remove(d, a.length >= 4 ? a[3] : null)) pl.msg(s, "schedule-removed", "dtc", d.name);
-            else pl.msg(s, "schedule-invalid");
-            return;
+            case "edit" -> {
+                if (a.length < 5) {
+                    usage(s, "/dtc schedule edit <dtc> <horario-actual> <horario-nuevo>");
+                    return;
+                }
+                Dtc d = m.get(a[2]);
+                if (d == null) {
+                    pl.msg(s, "not-found");
+                    return;
+                }
+                String err = sm.edit(d, a[3], a[4]);
+                if (err != null) pl.msg(s, err, "dtc", d.name);
+                else pl.msg(s, "schedule-edited", "dtc", d.name, "old", ScheduleManager.normalize(a[3]), "time", ScheduleManager.normalize(a[4]));
+            }
+            case "list" -> {
+                List<Dtc> targets = new ArrayList<>();
+                if (a.length >= 3) {
+                    Dtc d = m.get(a[2]);
+                    if (d == null) {
+                        pl.msg(s, "not-found");
+                        return;
+                    }
+                    targets.add(d);
+                } else {
+                    targets.addAll(m.all());
+                }
+                if (targets.isEmpty()) {
+                    pl.msg(s, "list-empty");
+                    return;
+                }
+                for (Dtc d : targets) {
+                    List<String> l = sm.list(d);
+                    if (l.isEmpty()) {
+                        pl.msg(s, "schedule-none", "dtc", d.name);
+                        continue;
+                    }
+                    s.sendMessage(pl.raw("schedule-list-header", "dtc", d.name, "zone", zone));
+                    for (String t : l) s.sendMessage(pl.raw("schedule-list-line", "time", t));
+                }
+            }
+            default -> {
+                // Forma anterior: /dtc schedule <dtc> <HH:mm>
+                if (a.length < 3) {
+                    usage(s, "/dtc schedule add|remove|list|edit <dtc> [HH:mm]");
+                    return;
+                }
+                addSchedule(s, a[1], a[2]);
+            }
         }
-        if (a.length < 3) {
-            usage(s, "/dtc schedule <dtc> <HH:mm>");
-            return;
-        }
-        Dtc d = m.get(a[1]);
+    }
+
+    private void addSchedule(CommandSender s, String dtcName, String time) {
+        Dtc d = m.get(dtcName);
         if (d == null) {
             pl.msg(s, "not-found");
             return;
         }
-        String err = sm.add(d, a[2]);
-        if (err != null) pl.msg(s, err);
-        else pl.msg(s, "schedule-added", "dtc", d.name, "time", ScheduleManager.normalize(a[2]));
+        String err = pl.schedule().add(d, time);
+        if (err != null) pl.msg(s, err, "dtc", d.name);
+        else pl.msg(s, "schedule-added", "dtc", d.name, "time", ScheduleManager.normalize(time));
     }
 
     private void top(CommandSender s) {
@@ -388,6 +459,15 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
         return l;
     }
 
+    private List<String> hours() {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            l.add(String.format("%02d:00", i));
+            l.add(String.format("%02d:30", i));
+        }
+        return l;
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
         List<String> dn = m.names();
@@ -403,7 +483,7 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
 
         if (a.length == 2) {
             switch (sub) {
-                case "delete", "start", "stop", "forcestop", "pause", "resume", "setblock", "settime", "sethealth", "givestart", "info", "effects":
+                case "delete", "start", "stop", "forcestop", "pause", "resume", "setblock", "settime", "sethealth", "givestart", "info", "effects", "hologram":
                     return filter(dn, a[1]);
                 case "create":
                     return List.of("<nombre>");
@@ -414,8 +494,8 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
                     return filter(l, a[1]);
                 }
                 case "schedule": {
-                    List<String> l = new ArrayList<>(dn);
-                    l.add("remove");
+                    List<String> l = new ArrayList<>(List.of("add", "remove", "list", "edit"));
+                    l.addAll(dn);
                     return filter(l, a[1]);
                 }
                 case "stats": {
@@ -438,10 +518,9 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
                 case "givestart":
                     return filter(players(), a[2]);
                 case "schedule": {
-                    if (a[1].equalsIgnoreCase("remove")) return filter(dn, a[2]);
-                    List<String> hours = new ArrayList<>();
-                    for (int i = 0; i < 24; i++) hours.add(String.format("%02d:00", i));
-                    return filter(hours, a[2]);
+                    String f = a[1].toLowerCase();
+                    if (f.equals("add") || f.equals("remove") || f.equals("list") || f.equals("edit")) return filter(dn, a[2]);
+                    return filter(hours(), a[2]);
                 }
                 case "reward":
                     if (a[1].equalsIgnoreCase("remove") || a[1].equalsIgnoreCase("list")) return filter(dn, a[2]);
@@ -458,9 +537,18 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
         }
         if (a.length == 4) {
             Dtc d = m.get(a[2]);
+            if (sub.equals("schedule")) {
+                String f = a[1].toLowerCase();
+                if (f.equals("add")) return filter(hours(), a[3]);
+                if (d == null) return List.of();
+                if (f.equals("remove") || f.equals("edit")) return filter(pl.schedule().list(d), a[3]);
+                return List.of();
+            }
             if (d == null) return List.of();
             if (sub.equals("reward") && a[1].equalsIgnoreCase("remove")) return filter(new ArrayList<>(m.rewardMap(d).keySet()), a[3]);
-            if (sub.equals("schedule") && a[1].equalsIgnoreCase("remove")) return filter(new ArrayList<>(d.schedules), a[3]);
+        }
+        if (a.length == 5 && sub.equals("schedule") && a[1].equalsIgnoreCase("edit")) {
+            return filter(hours(), a[4]);
         }
         return List.of();
     }
