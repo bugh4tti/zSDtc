@@ -143,10 +143,6 @@ public class Menus implements Listener {
         return h;
     }
 
-    private boolean runningPerm(Player p, String perm) {
-        return pl.need(p, perm);
-    }
-
     // ------------------------------------------------------------------ MAIN
 
     public void openMain(Player p) {
@@ -174,8 +170,30 @@ public class Menus implements Listener {
         }
         put(h, "main-wand", "wand", ph);
         put(h, "main-create", "create", ph);
+        put(h, "main-defhealth", "defhealth", with(ph, "value", String.valueOf(pl.getConfig().getInt("defaults.health", 100))));
         put(h, "main-top", "top", ph);
         put(h, "main-close", "close", ph);
+
+        // Mis estadísticas (solo informativo)
+        StatsManager st = pl.stats();
+        UUID u = p.getUniqueId();
+        Map<String, String> sph = new HashMap<>();
+        sph.put("player", p.getName());
+        sph.put("wins", String.valueOf(st.get(u, "wins")));
+        sph.put("completed", String.valueOf(st.get(u, "completed")));
+        sph.put("participations", String.valueOf(st.get(u, "participations")));
+        sph.put("cores", String.valueOf(st.get(u, "cores")));
+        sph.put("rewards", String.valueOf(st.get(u, "rewards")));
+        int pos = st.position(u, "wins");
+        sph.put("position", pos == 0 ? Text.c(pl.getConfig().getString("ranking.empty-position", "-")) : String.valueOf(pos));
+        ItemStack ms = item("main-mystats", sph, "PLAYER_HEAD", null);
+        if (ms.getItemMeta() instanceof SkullMeta sm) {
+            sm.setOwningPlayer(p);
+            ms.setItemMeta(sm);
+        }
+        int msl = pl.getConfig().getInt("gui.items.main-mystats.slot", 48);
+        if (msl < 54) h.inv.setItem(msl, ms);
+
         p.openInventory(h.inv);
     }
 
@@ -198,6 +216,7 @@ public class Menus implements Listener {
         put(h, "info-effects", "effects", ph);
         put(h, "info-schedule", "schedule", ph);
         put(h, "info-givestart", "givestart", ph);
+        put(h, "info-health", "health", ph);
         put(h, "info-delete", "delete", ph);
         put(h, "info-back", "back", ph);
         p.openInventory(h.inv);
@@ -350,6 +369,7 @@ public class Menus implements Listener {
             }
             if (slots.get(i) < h.inv.getSize()) h.inv.setItem(slots.get(i), it);
         }
+        if (p.hasPermission("zsdtc.ranking.reset")) put(h, "top-reset", "reset", ph);
         put(h, "top-back", "back", ph);
         p.openInventory(h.inv);
     }
@@ -442,6 +462,14 @@ public class Menus implements Listener {
                 } else if (a.equals("create")) {
                     if (!pl.need(p, "zsdtc.manage")) return;
                     ask(p, "CREATE", "", "prompt-create");
+                } else if (a.equals("defhealth")) {
+                    if (!pl.need(p, "zsdtc.config")) return;
+                    int step = ct.isShiftClick() ? 100 : 10;
+                    int cur = pl.getConfig().getInt("defaults.health", 100);
+                    int nv = Math.max(1, cur + (ct.isLeftClick() ? step : -step));
+                    pl.getConfig().set("defaults.health", nv);
+                    pl.saveConfig();
+                    later(() -> openMain(p));
                 } else if (a.equals("top")) {
                     if (pl.need(p, "zsdtc.ranking")) later(() -> openTop(p));
                 } else if (a.startsWith("dtc:")) {
@@ -450,7 +478,19 @@ public class Menus implements Listener {
                 }
             }
             case "TOP" -> {
-                if (a.equals("back")) later(() -> openMain(p));
+                if (a.equals("back")) {
+                    later(() -> openMain(p));
+                } else if (a.equals("reset")) {
+                    if (!pl.need(p, "zsdtc.ranking.reset")) return;
+                    if (!ct.isShiftClick()) {
+                        pl.msg(p, "confirm-reset");
+                        return;
+                    }
+                    pl.stats().resetAll();
+                    pl.stats().save();
+                    pl.msg(p, "stats-reset-all");
+                    later(() -> openTop(p));
+                }
             }
             case "INFO" -> {
                 if (d != null) info(p, d, a, ct);
@@ -508,14 +548,23 @@ public class Menus implements Listener {
             }
             case "setblock" -> {
                 if (!pl.need(p, "zsdtc.config")) return;
-                String err = pl.dtcs().setBlock(d, p.getInventory().getItemInMainHand().getType());
-                if (err != null) pl.msg(p, "need-block-hand");
+                Material hand = p.getInventory().getItemInMainHand().getType();
+                String err = pl.dtcs().setBlock(d, hand);
+                if (err != null) pl.msg(p, err.equals("invalid-block") ? "need-block-hand" : err);
                 later(() -> openInfo(p, d));
             }
             case "time-", "time+" -> {
                 if (!pl.need(p, "zsdtc.config")) return;
                 int step = ct.isShiftClick() ? 600 : 60;
                 pl.dtcs().setTime(d, Math.max(10, d.time + (a.equals("time+") ? step : -step)));
+                later(() -> openInfo(p, d));
+            }
+            case "health" -> {
+                if (!pl.need(p, "zsdtc.config")) return;
+                int step = ct.isShiftClick() ? 100 : 10;
+                int nv = Math.max(1, d.health + (ct.isLeftClick() ? step : -step));
+                String err = pl.dtcs().setHealth(d, nv);
+                if (err != null) pl.msg(p, err);
                 later(() -> openInfo(p, d));
             }
             case "rewards" -> later(() -> openRewards(p, d));
@@ -713,4 +762,4 @@ public class Menus implements Listener {
             }
         }
     }
-      }
+}
