@@ -26,9 +26,11 @@ public class Dtc {
     public long endMillis, pausedRemaining, totalMillis;
     public String runId = "", lastRun = "";
     public int hp;
+    public int alertLevel;        // umbrales de vida ya avisados en esta ejecución
+    public long lastSec = -1;     // último segundo mostrado (para refrescar BossBar solo al cambiar)
     public UUID lastHitter;
     public final Map<UUID, Integer> damage = new LinkedHashMap<>();
-    public List<org.bukkit.Location> cores = new ArrayList<>();
+    public List<Location> cores = new ArrayList<>();
 
     public Dtc(String name) {
         this.name = name;
@@ -47,7 +49,13 @@ public class Dtc {
                 && minZ <= o.maxZ && maxZ >= o.minZ;
     }
 
+    /** Milisegundos reales restantes (referencia: reloj del sistema). */
     public long remaining() {
         return paused ? pausedRemaining : Math.max(0, endMillis - System.currentTimeMillis());
     }
-                            }
+
+    /** Segundos restantes redondeados hacia arriba: 10:00, 09:59 ... 00:01, y al llegar a 0 termina. */
+    public long remainingSeconds() {
+        return (remaining() + 999) / 1000;
+    }
+}
