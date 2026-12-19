@@ -22,9 +22,8 @@ public class StatsManager {
     private final YamlConfiguration yml;
     private final Map<UUID, Map<String, Integer>> map = new HashMap<>();
     private final Map<UUID, String> names = new HashMap<>();
+    private final Map<String, List<UUID>> caches = new HashMap<>();
     private boolean dirty;
-    private List<UUID> cache;
-    private String cacheField = "";
 
     public StatsManager(ZSDtc pl) {
         this.pl = pl;
@@ -44,15 +43,15 @@ public class StatsManager {
         }
     }
 
-    public void add(UUID u, String field, int n) {
+    public synchronized void add(UUID u, String field, int n) {
         map.computeIfAbsent(u, x -> new HashMap<>()).merge(field, n, Integer::sum);
         String nm = Bukkit.getOfflinePlayer(u).getName();
         if (nm != null) names.put(u, nm);
         dirty = true;
-        cache = null;
+        caches.clear();
     }
 
-    public int get(UUID u, String field) {
+    public synchronized int get(UUID u, String field) {
         Map<String, Integer> m = map.get(u);
         return m == null ? 0 : m.getOrDefault(field, 0);
     }
@@ -61,34 +60,49 @@ public class StatsManager {
         return names.getOrDefault(u, "?");
     }
 
-    public List<UUID> top(int n) {
-        String f = pl.getConfig().getString("ranking.sort-by", "wins");
-        if (cache == null || !f.equals(cacheField)) {
-            cacheField = f;
-            cache = new ArrayList<>(map.keySet());
-            cache.removeIf(u -> get(u, f) <= 0);
-            cache.sort((a, b) -> {
-                int c = Integer.compare(get(b, f), get(a, f));
-                return c != 0 ? c : name(a).compareToIgnoreCase(name(b));
-            });
-        }
-        return new ArrayList<>(cache.subList(0, Math.min(n, cache.size())));
-    }
-
     public String sortField() {
         return pl.getConfig().getString("ranking.sort-by", "wins");
     }
 
-    public void reset(UUID u) {
-        map.remove(u);
-        dirty = true;
-        cache = null;
+    /** Ranking completo ordenado de mayor a menor (se recalcula solo cuando cambian las estadísticas). */
+    private synchronized List<UUID> ranking(String f) {
+        List<UUID> cached = caches.get(f);
+        if (cached != null) return cached;
+        List<UUID> l = new ArrayList<>(map.keySet());
+        l.removeIf(u -> get(u, f) <= 0);
+        l.sort((a, b) -> {
+            int c = Integer.compare(get(b, f), get(a, f));
+            return c != 0 ? c : name(a).compareToIgnoreCase(name(b));
+        });
+        caches.put(f, l);
+        return l;
     }
 
-    public void resetAll() {
+    public List<UUID> top(String field, int n) {
+        List<UUID> r = ranking(field);
+        return new ArrayList<>(r.subList(0, Math.min(n, r.size())));
+    }
+
+    public List<UUID> top(int n) {
+        return top(sortField(), n);
+    }
+
+    /** Posición del jugador en el ranking (0 si no figura). */
+    public int position(UUID u, String field) {
+        int i = ranking(field).indexOf(u);
+        return i < 0 ? 0 : i + 1;
+    }
+
+    public synchronized void reset(UUID u) {
+        map.remove(u);
+        dirty = true;
+        caches.clear();
+    }
+
+    public synchronized void resetAll() {
         map.clear();
         dirty = true;
-        cache = null;
+        caches.clear();
     }
 
     public void saveIfDirty() {
@@ -105,4 +119,4 @@ public class StatsManager {
         dirty = false;
         IO.save(yml, file);
     }
-          }
+}
