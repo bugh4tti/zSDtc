@@ -10,19 +10,39 @@ scheduler:
 
 defaults:
   time: 600                 # segundos que dura el DTC
-  health: 100               # vida del núcleo (golpes)
+  health: 100               # vida (corazones) predeterminada de cada DTC nuevo
   block: "OBSIDIAN"
   max-region-volume: 1000000
   max-cores: 256
   allow-overlap: false
 
+countdown:
+  format: "MM:SS"           # MM:SS | HH:MM:SS | AUTO
+
+display:
+  heart: "❤"                # símbolo usado en {heart}
+
 core:
-  hit-damage: 1
+  damage-mode: "CLICK"      # CLICK (clic izquierdo) | BREAK (intento de romper/minar el bloque)
+  hit-damage: 1             # corazones que quita cada golpe
   hit-cooldown-ms: 250
   reward-mode: "LAST_HIT"   # LAST_HIT (último golpe) | TOP_DAMAGE (más daño)
   allow-creative: false
-  hit-actionbar: "&c❤ &f{hp}&7/&f{max} &8| &7{dtc}"
+  keep-block-after-finish: true   # el bloque queda en su lugar y protegido al terminar
+  max-health: 100000
   hit-sound: {key: "entity.arrow.hit_player", volume: 0.8, pitch: 1.4}
+
+# Aviso global cada X corazones perdidos (mensaje en announcements.health-lost)
+health-alerts:
+  enabled: true
+  interval: 10
+
+# Mensaje privado al jugador que le quita vida al DTC
+# Placeholders: {damage} {hearts} {hp} {max} {dtc} {player} {heart}
+damage-feedback:
+  enabled: true
+  chat: "&c¡Has quitado &f{damage} &c{hearts} al DTC! &7Vida restante: &f{hp}&7/&f{max}"
+  actionbar: "&c{heart} &f{hp}&7/&f{max} &8| &7{dtc}"
 
 items:
   wand: {material: GOLDEN_AXE, name: "&e&lWand &7de zSDtc", lore: ["&7Clic izquierdo: &fPosición 1", "&7Clic derecho: &fPosición 2"]}
@@ -30,7 +50,7 @@ items:
 
 bossbar:
   enabled: true
-  title: "&c&l{name} &8» &f{time} &7| &c❤ {hp}/{max}"
+  title: "&c&l{name} &8» &f{left} &7| &c{heart} {hp}/{max}"
   color: "RED"
   style: "SEGMENTED_10"
   progress: "TIME"          # TIME | HEALTH
@@ -41,11 +61,15 @@ ranking:
   sort-by: "wins"           # wins | completed | participations | cores | rewards
   format: "&e#{pos} &f{player} &8- &a{value}"
   placeholder-format: "&f{player} &7({value})"
-  empty: "&7-"
+  empty: "&7-"              # %zsdtc_top_N% sin jugador
+  empty-name: "&7-"         # %zsdtc_top_wins_N_name% sin jugador
+  empty-value: "0"          # %zsdtc_top_wins_N_value% sin jugador
+  empty-position: "-"       # %zsdtc_top_wins_position% si el jugador no tiene victorias
 
 placeholders:
   default-dtc: ""
   time-idle: "--:--"
+  percent-suffix: "%"
   status-on: "&a&lENCENDIDO"
   status-off: "&c&lAPAGADO"
   status-paused: "&e&lPAUSADO"
@@ -72,6 +96,14 @@ announcements:
     stay: 60
     fade-out: 10
     sound: {key: "entity.ender_dragon.growl", volume: 1.0, pitch: 1.0}
+  health-lost:
+    enabled: true
+    audience: "ALL"
+    chat: ["&8[&6DTC&8] &cEl núcleo del DTC &e{dtc} &cllegó a &f{threshold} &ccorazones &7(quedan &f{hp}&7/&f{max}&7)"]
+    title: ""
+    subtitle: ""
+    actionbar: ""
+    sound: {key: "block.note_block.bass", volume: 1.0, pitch: 0.8}
   end:
     enabled: true
     audience: "ALL"
@@ -132,7 +164,7 @@ gui:
     fx: "&8Efectos &7» &f{name}"
     fx-edit: "&8{phase} &7» &f{name}"
     pick: "&8{kind} &7» &f{page}/{pages}"
-    top: "&8Top 10"
+    top: "&8Top 10 Victorias"
   sizes: {info: 36, top: 36}
   top-slots: [11, 12, 13, 14, 15, 20, 21, 22, 23, 24]
   reward-lore: ["", "&7Reward: &f{id}", "&cShift + clic derecho: &7eliminar"]
@@ -140,25 +172,28 @@ gui:
     material-on: LIME_CONCRETE
     material-off: RED_CONCRETE
     name: "&e&l{name}"
-    lore: ["&7Estado: {status}", "&7Bloque: &f{block}", "&7Duración: &f{time}", "&7Vida: &f{max}", "&7Horarios: &f{schedule}", "&7Próximo: &f{next}", "&7Rewards: &f{rewards}", "", "&eClic para administrar"]
+    lore: ["&7Estado: {status}", "&7Bloque: &f{block}", "&7Duración: &f{time}", "&7Vida: &f{hp}&7/&f{max}", "&7Tiempo restante: &f{left}", "&7Horarios: &f{schedule}", "&7Próximo: &f{next}", "&7Rewards: &f{rewards}", "", "&eClic para administrar"]
   items:
     main-wand: {slot: 45, material: GOLDEN_AXE, name: "&eRecibir Wand", lore: ["&7Hacha para seleccionar la región"]}
     main-create: {slot: 46, material: EMERALD, name: "&aCrear DTC", lore: ["&7Usa la selección de la Wand", "&7Te pedirá el nombre en el chat"]}
-    main-top: {slot: 52, material: GOLD_INGOT, name: "&6Top 10", lore: ["&7Ranking de jugadores"]}
+    main-defhealth: {slot: 47, material: GOLDEN_APPLE, name: "&cVida predeterminada: &f{value}", lore: ["&7Para los DTC que crees desde ahora", "&eClic izq: &7+10  &eClic der: &7-10", "&eShift: &7±100"]}
+    main-mystats: {slot: 48, material: PLAYER_HEAD, name: "&eMis estadísticas", lore: ["&7Victorias: &a{wins}", "&7Posición en el top: &f{position}", "&7Completados: &f{completed}", "&7Participaciones: &f{participations}", "&7Núcleos destruidos: &f{cores}", "&7Recompensas: &f{rewards}"]}
+    main-top: {slot: 52, material: GOLD_INGOT, name: "&6Top 10 Victorias", lore: ["&7Ranking de jugadores"]}
     main-close: {slot: 53, material: BARRIER, name: "&cCerrar", lore: []}
-    info-item: {slot: 4, material: PAPER, name: "&e&l{name}", lore: ["&7Estado: {status}", "&7Bloque: &f{block}", "&7Duración: &f{time}", "&7Vida: &f{hp}&7/&f{max}", "&7Tiempo restante: &f{left}", "&7Horarios: &f{schedule}", "&7Próximo: &f{next}", "&7Rewards: &f{rewards}"]}
+    info-item: {slot: 4, material: PAPER, name: "&e&l{name}", lore: ["&7Estado: {status}", "&7Bloque: &f{block}", "&7Duración: &f{time}", "&7Vida máxima: &f{max}", "&7Vida restante: &f{hp}", "&7Tiempo restante: &f{left}", "&7Horarios: &f{schedule}", "&7Próximo: &f{next}", "&7Rewards: &f{rewards}"]}
     info-start: {slot: 10, material: LIME_DYE, name: "&aEncender", lore: ["&7Enciende el DTC ahora"]}
     info-stop: {slot: 10, material: RED_DYE, name: "&cApagar", lore: ["&7Apaga el DTC"]}
     info-pause: {slot: 11, material: CLOCK, name: "&ePausar", lore: ["&7Congela el tiempo"]}
     info-resume: {slot: 11, material: CLOCK, name: "&aReanudar", lore: ["&7Continúa el tiempo"]}
-    info-block: {slot: 12, material: OBSIDIAN, name: "&6Bloque núcleo", lore: ["&7Actual: &f{block}", "&eClic: &7usar el bloque de tu mano"]}
-    info-time-minus: {slot: 13, material: RED_STAINED_GLASS_PANE, name: "&c- Tiempo", lore: ["&7Actual: &f{time}", "&eClic: &7-1m  &eShift: &7-10m"]}
-    info-time-plus: {slot: 14, material: LIME_STAINED_GLASS_PANE, name: "&a+ Tiempo", lore: ["&7Actual: &f{time}", "&eClic: &7+1m  &eShift: &7+10m"]}
+    info-block: {slot: 12, material: OBSIDIAN, name: "&6Bloque núcleo", lore: ["&7Actual: &f{block}", "&eClic: &7usar el bloque de tu mano", "&8(con el DTC apagado)"]}
+    info-time-minus: {slot: 13, material: RED_STAINED_GLASS_PANE, name: "&c- Tiempo", lore: ["&7Duración: &f{time}", "&eClic: &7-1m  &eShift: &7-10m"]}
+    info-time-plus: {slot: 14, material: LIME_STAINED_GLASS_PANE, name: "&a+ Tiempo", lore: ["&7Duración: &f{time}", "&eClic: &7+1m  &eShift: &7+10m"]}
     info-rewards: {slot: 15, material: CHEST, name: "&bRewards", lore: ["&7Administrar recompensas"]}
     info-bossbar: {slot: 16, material: DRAGON_HEAD, name: "&dBossBar", lore: ["&7Configurar la BossBar"]}
     info-effects: {slot: 19, material: FIREWORK_ROCKET, name: "&dEfectos y sonidos", lore: ["&7Editor de partículas y sonidos"]}
     info-schedule: {slot: 20, material: COMPARATOR, name: "&9Horarios", lore: ["&7Actuales: &f{schedule}", "&eClic: &7agregar horario", "&eShift + derecho: &7borrar todos"]}
     info-givestart: {slot: 21, material: NETHER_STAR, name: "&6Ítem activador", lore: ["&7Recibís un ítem único que enciende el DTC"]}
+    info-health: {slot: 22, material: GOLDEN_APPLE, name: "&cVida: &f{hp}&7/&f{max}", lore: ["&7Vida máxima del DTC", "&eClic izq: &7+10  &eClic der: &7-10", "&eShift: &7±100"]}
     info-delete: {slot: 25, material: TNT, name: "&4Eliminar DTC", lore: ["&cShift + clic para confirmar"]}
     info-back: {slot: 31, material: ARROW, name: "&7Volver", lore: []}
     rewards-add: {slot: 49, material: HOPPER, name: "&aAgregar ítem de mi mano", lore: ["&7Guarda el ítem completo con todos sus datos"]}
@@ -166,7 +201,7 @@ gui:
     bb-toggle: {slot: 10, material: LEVER, name: "&eBossBar: &f{value}", lore: ["&7Clic para activar/desactivar"]}
     bb-color: {slot: 11, material: PINK_DYE, name: "&eColor: &f{value}", lore: ["&7Clic para cambiar"]}
     bb-style: {slot: 12, material: SHEARS, name: "&eEstilo: &f{value}", lore: ["&7Clic para cambiar segmentos"]}
-    bb-title: {slot: 13, material: NAME_TAG, name: "&eTítulo", lore: ["&7Actual: &f{value}", "&7Usa {name} {time} {hp} {max}", "&eClic: &7cambiar por chat"]}
+    bb-title: {slot: 13, material: NAME_TAG, name: "&eTítulo", lore: ["&7Actual: &f{value}", "&7Usa {name} {left} {hp} {max} {heart}", "&eClic: &7cambiar por chat"]}
     bb-view: {slot: 14, material: ENDER_EYE, name: "&eVisible para: &f{value}", lore: ["&7ALL, WORLD, RADIUS, PERMISSION", "&7Permiso: zsdtc.bossbar.view.<dtc>"]}
     bb-progress: {slot: 15, material: EXPERIENCE_BOTTLE, name: "&eProgreso: &f{value}", lore: ["&7TIME o HEALTH"]}
     bb-radius: {slot: 16, material: COMPASS, name: "&eRadio: &f{value}", lore: ["&eClic izq: &7+10  &eClic der: &7-10"]}
@@ -200,7 +235,8 @@ gui:
     pick-back: {slot: 49, material: BARRIER, name: "&cVolver al editor", lore: []}
     pick-clear: {slot: 50, material: PAPER, name: "&7Quitar filtro", lore: []}
     pick-next: {slot: 53, material: ARROW, name: "&7Página siguiente", lore: []}
-    top-entry: {material: PLAYER_HEAD, name: "&e#{pos} &f{player}", lore: ["&7Valor: &a{value}"]}
+    top-entry: {material: PLAYER_HEAD, name: "&e#{pos} &f{player}", lore: ["&7Victorias: &a{value}"]}
+    top-reset: {slot: 35, material: TNT, name: "&4Reiniciar estadísticas", lore: ["&7Borra las estadísticas de todos", "&cShift + clic para confirmar"]}
     top-back: {slot: 31, material: ARROW, name: "&7Volver", lore: []}
 
 messages:
@@ -214,6 +250,7 @@ messages:
     - "&e/dtc create <dtc> &7- Crear con la selección"
     - "&e/dtc delete|start|stop|forcestop|pause|resume <dtc>"
     - "&e/dtc setblock <dtc> <bloque> &7| &e/dtc settime <dtc> <tiempo>"
+    - "&e/dtc sethealth <dtc> <vida> &7- Vida (corazones) del DTC"
     - "&e/dtc givestart <dtc> [jugador] &7- Ítem activador"
     - "&e/dtc reward <dtc> <nombre> &7| &e/dtc reward remove|list <dtc>"
     - "&e/dtc schedule <dtc> <HH:mm> &7| &e/dtc schedule remove <dtc> [HH:mm]"
@@ -227,7 +264,7 @@ messages:
   diff-world: "&cLas dos posiciones deben estar en el mismo mundo."
   too-big: "&cLa región es demasiado grande."
   overlap: "&cLa región se superpone con otro DTC."
-  created: "&aDTC &f{dtc} &acreado. Usá &f/dtc setblock &ay &f/dtc settime&a."
+  created: "&aDTC &f{dtc} &acreado. Usá &f/dtc setblock&a, &f/dtc settime &ay &f/dtc sethealth&a."
   deleted: "&cDTC &f{dtc} &celiminado."
   already-running: "&cEl DTC &f{dtc} &cya está encendido."
   not-running: "&cEl DTC &f{dtc} &cno está encendido."
@@ -240,10 +277,13 @@ messages:
   paused: "&eDTC &f{dtc} &epausado."
   resumed: "&aDTC &f{dtc} &areanudado."
   not-paused: "&cEl DTC no está pausado."
-  block-set: "&aBloque núcleo de &f{dtc}&a: &f{block}&a. Aplica desde la próxima activación."
+  block-set: "&aBloque núcleo de &f{dtc}&a: &f{block}&a."
+  block-running: "&cNo podés cambiar el bloque mientras el DTC está encendido."
   invalid-block: "&cBloque inválido."
   time-set: "&aDuración de &f{dtc}&a: &f{time}&a."
   invalid-time: "&cTiempo inválido. Ej: 30s, 10m, 1h30m."
+  health-set: "&aVida de &f{dtc}&a: &f{health} &acorazones."
+  invalid-health: "&cVida inválida. Usá un número entero mayor a 0."
   givestart: "&aRecibiste el activador de &f{dtc}&a."
   start-item-invalid: "&cEse ítem ya no es válido."
   reward-added: "&aReward &f{reward} &aagregada a &f{dtc}&a."
@@ -270,6 +310,7 @@ messages:
   prompt-search: "&eEscribí el texto a buscar (o &fcancel&e)."
   prompt-cancelled: "&cCancelado."
   confirm-delete: "&cUsá &fShift + clic &cpara confirmar."
+  confirm-reset: "&cUsá &fShift + clic &cpara reiniciar las estadísticas."
   list-header: "&6DTC existentes:"
   list-line: " &8- &f{dtc} {status} &7(bloque &f{block}&7, &f{time}&7)"
   list-empty: "&7No hay DTC creados."
