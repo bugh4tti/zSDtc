@@ -3,12 +3,14 @@ package com.zs.zsdtc;
 import com.zs.zsdtc.command.DtcCommand;
 import com.zs.zsdtc.fx.FxManager;
 import com.zs.zsdtc.gui.Menus;
+import com.zs.zsdtc.gui.ScheduleMenu;
 import com.zs.zsdtc.hook.DtcExpansion;
 import com.zs.zsdtc.listener.CoreListener;
 import com.zs.zsdtc.listener.ProtectionListener;
 import com.zs.zsdtc.manager.AnnounceManager;
 import com.zs.zsdtc.manager.BossBarManager;
 import com.zs.zsdtc.manager.DtcManager;
+import com.zs.zsdtc.manager.HoloManager;
 import com.zs.zsdtc.manager.ItemManager;
 import com.zs.zsdtc.manager.ScheduleManager;
 import com.zs.zsdtc.manager.StatsManager;
@@ -36,6 +38,7 @@ public class ZSDtc extends JavaPlugin {
     private ScheduleManager schedule;
     private FxManager fx;
     private Menus menus;
+    private HoloManager holos;
 
     @Override
     public void onEnable() {
@@ -51,7 +54,10 @@ public class ZSDtc extends JavaPlugin {
         schedule = new ScheduleManager(this);
         dtcs = new DtcManager(this);
         menus = new Menus(this);
+        holos = new HoloManager(this);
+        new ScheduleMenu(this);
 
+        schedule.migrate();
         dtcs.load();
 
         DtcCommand cmd = new DtcCommand(this);
@@ -71,6 +77,7 @@ public class ZSDtc extends JavaPlugin {
         Bukkit.getScheduler().runTask(this, () -> dtcs.restore());
         schedule.start();
         dtcs.startTicker();
+        holos.start();
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             if (dirty) saveData();
             stats.saveIfDirty();
@@ -79,6 +86,7 @@ public class ZSDtc extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (holos != null) holos.stop();
         if (dtcs != null) dtcs.shutdown();
         if (fx != null) fx.stopAll();
         saveData();
@@ -101,6 +109,7 @@ public class ZSDtc extends JavaPlugin {
     public ScheduleManager schedule() { return schedule; }
     public FxManager fx() { return fx; }
     public Menus menus() { return menus; }
+    public HoloManager holos() { return holos; }
 
     public String raw(String key, String... kv) {
         String s = getConfig().getString("messages." + key);
@@ -122,4 +131,4 @@ public class ZSDtc extends JavaPlugin {
         msg(s, "no-permission");
         return false;
     }
-          }
+}
