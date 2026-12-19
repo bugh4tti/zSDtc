@@ -74,7 +74,11 @@ public class BossBarManager {
             prog = d.totalMillis <= 0 ? 0 : d.remaining() / (double) d.totalMillis;
         }
         b.setProgress(Math.max(0, Math.min(1, prog)));
-        b.setTitle(Text.c(Text.rep(get(d, "title", "{name} {time}"), pl.dtcs().ph(d))));
+
+        // En la BossBar {time} siempre es el tiempo RESTANTE (igual que {left}).
+        Map<String, String> ph = pl.dtcs().ph(d);
+        ph.put("time", ph.get("left"));
+        b.setTitle(Text.c(Text.rep(get(d, "title", "{name} {left}"), ph)));
 
         String mode = get(d, "visible-to", "ALL").toUpperCase();
         double radius = 100;
@@ -105,4 +109,4 @@ public class BossBarManager {
                 return p.hasPermission("zsdtc.bossbar.view");
         }
     }
-    }
+}
