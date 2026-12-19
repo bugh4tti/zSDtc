@@ -34,6 +34,7 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
         for (String s : new String[]{"wand", "create", "delete", "start", "stop", "forcestop", "pause", "resume", "givestart"}) PERMS.put(s, "zsdtc.manage");
         PERMS.put("setblock", "zsdtc.config");
         PERMS.put("settime", "zsdtc.config");
+        PERMS.put("sethealth", "zsdtc.config");
         PERMS.put("reload", "zsdtc.config");
         PERMS.put("reward", "zsdtc.rewards");
         PERMS.put("schedule", "zsdtc.scheduler");
@@ -166,7 +167,25 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
                     return true;
                 }
                 m.setTime(d, (int) sec);
-                pl.msg(s, "time-set", "dtc", d.name, "time", Text.time(sec));
+                pl.msg(s, "time-set", "dtc", d.name, "time", m.fmt(sec));
+            }
+            case "sethealth" -> {
+                Dtc d = dtc(s, a, 1);
+                if (d == null) return true;
+                if (a.length < 3) {
+                    usage(s, "/dtc sethealth <dtc> <vida>");
+                    return true;
+                }
+                int v;
+                try {
+                    v = Integer.parseInt(a[2]);
+                } catch (NumberFormatException ex) {
+                    pl.msg(s, "invalid-health");
+                    return true;
+                }
+                String err = m.setHealth(d, v);
+                if (err != null) pl.msg(s, err);
+                else pl.msg(s, "health-set", "dtc", d.name, "health", String.valueOf(v));
             }
             case "givestart" -> {
                 Dtc d = dtc(s, a, 1);
@@ -212,7 +231,7 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
                 }
                 s.sendMessage(pl.raw("list-header"));
                 for (Dtc d : m.all()) {
-                    s.sendMessage(pl.raw("list-line", "dtc", d.name, "status", m.statusText(d), "block", d.block.name(), "time", Text.time(d.time)));
+                    s.sendMessage(pl.raw("list-line", "dtc", d.name, "status", m.statusText(d), "block", d.block.name(), "time", m.fmt(d.time)));
                 }
             }
             case "top" -> top(s);
@@ -384,7 +403,7 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
 
         if (a.length == 2) {
             switch (sub) {
-                case "delete", "start", "stop", "forcestop", "pause", "resume", "setblock", "settime", "givestart", "info", "effects":
+                case "delete", "start", "stop", "forcestop", "pause", "resume", "setblock", "settime", "sethealth", "givestart", "info", "effects":
                     return filter(dn, a[1]);
                 case "create":
                     return List.of("<nombre>");
@@ -414,6 +433,8 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
                     return filter(BLOCKS, a[2]);
                 case "settime":
                     return filter(List.of("30s", "5m", "10m", "15m", "30m", "1h"), a[2]);
+                case "sethealth":
+                    return filter(List.of("50", "100", "200", "500", "1000"), a[2]);
                 case "givestart":
                     return filter(players(), a[2]);
                 case "schedule": {
@@ -443,4 +464,4 @@ public class DtcCommand implements CommandExecutor, TabCompleter {
         }
         return List.of();
     }
-    }
+}
