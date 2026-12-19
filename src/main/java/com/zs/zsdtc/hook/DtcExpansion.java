@@ -5,30 +5,40 @@ import com.zs.zsdtc.manager.StatsManager;
 import com.zs.zsdtc.model.Dtc;
 import com.zs.zsdtc.util.Text;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
+import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Funciona con G-Holo, F-Holo y D-Holo (todos leen PlaceholderAPI).
  *
- * DTC (sin sufijo usa el primer DTC encendido; con sufijo _<dtc> uno puntual):
+ * DTC (sin sufijo usa el primer DTC encendido; con sufijo _<dtc> uno puntual, ej: %zsdtc_health_evento1%):
  *   %zsdtc_name% %zsdtc_status% %zsdtc_time_left% %zsdtc_block% %zsdtc_next_start%
  *   %zsdtc_schedule% %zsdtc_reward% %zsdtc_health% %zsdtc_max_health%
  *   %zsdtc_health_percentage% %zsdtc_damage% %zsdtc_hp%
- * Jugador:
- *   %zsdtc_wins% %zsdtc_top_wins_position%
- * Ranking:
- *   %zsdtc_top_wins_1_name% %zsdtc_top_wins_1_value% ... hasta el 10
- *   (también %zsdtc_top_<campo>_N_name|value y %zsdtc_top_N según ranking.sort-by)
+ *
+ * Estado:
+ *   %zsdtc_status%                   -> texto plano (ENCENDIDO / APAGADO / PAUSADO), sin colores
+ *   %zsdtc_status_dtc_on_option_1%   -> formato configurable de "encendido" (vacío si está apagado)
+ *   %zsdtc_status_dtc_off_option_1%  -> formato configurable de "apagado" (vacío si está encendido)
+ *   %zsdtc_status_dtc_option_1%      -> el formato que corresponda según el estado actual
+ *   (option_2, option_3... leen placeholders.status.options.<N> del config)
+ *
+ * Jugador:  %zsdtc_wins% %zsdtc_top_wins_position%
+ * Ranking:  %zsdtc_top_wins_1_name% %zsdtc_top_wins_1_value% ... hasta el 10
  */
 public class DtcExpansion extends PlaceholderExpansion {
 
     // El orden importa: los más largos primero (health_percentage antes que health).
     private static final String[] BASES = {"health_percentage", "max_health", "time_left", "next_start", "schedule",
             "reward", "status", "block", "damage", "health", "name", "hp"};
+
+    private static final Pattern OPT = Pattern.compile("^status_dtc_(on_|off_)?option_(\\d+)(?:_(.+))?$", Pattern.CASE_INSENSITIVE);
 
     private final ZSDtc pl;
 
@@ -65,6 +75,21 @@ public class DtcExpansion extends PlaceholderExpansion {
         }
         if (lp.startsWith("top_")) return top(player, lp);
 
+        Matcher mo = OPT.matcher(params);
+        if (mo.matches()) {
+            int n;
+            try {
+                n = Integer.parseInt(mo.group(2));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            String kind = mo.group(1) == null ? "" : mo.group(1).toLowerCase();
+            String rest = mo.group(3);
+            Dtc d = rest == null ? defaultDtc() : pl.dtcs().get(rest);
+            if (d == null) return "";
+            return statusOption(d, kind, n);
+        }
+
         for (String b : BASES) {
             String rest = null;
             if (lp.equals(b)) rest = "";
@@ -76,6 +101,39 @@ public class DtcExpansion extends PlaceholderExpansion {
         }
         return null;
     }
+
+    // ------------------------------------------------------------------ estado
+
+    /** Texto plano: nunca lleva colores ni formato automático. */
+    private String plainStatus(Dtc d) {
+        String k = !d.running ? "off" : d.paused ? "paused" : "on";
+        String def = k.equals("off") ? "APAGADO" : k.equals("paused") ? "PAUSADO" : "ENCENDIDO";
+        String v = pl.getConfig().getString("placeholders.status.plain." + k, def);
+        return ChatColor.stripColor(Text.c(v));
+    }
+
+    /** kind: "on_" | "off_" | "" (el que corresponda). */
+    private String statusOption(Dtc d, String kind, int n) {
+        String base = n == 1 ? "placeholders.status" : "placeholders.status.options." + n;
+        String raw;
+        if (kind.equals("on_")) {
+            if (!d.running) return "";
+            raw = onText(d, base);
+        } else if (kind.equals("off_")) {
+            if (d.running) return "";
+            raw = pl.getConfig().getString(base + ".off", "");
+        } else {
+            raw = d.running ? onText(d, base) : pl.getConfig().getString(base + ".off", "");
+        }
+        return Text.c(raw);
+    }
+
+    private String onText(Dtc d, String base) {
+        String on = pl.getConfig().getString(base + ".on", "");
+        return d.paused ? pl.getConfig().getString(base + ".paused", on) : on;
+    }
+
+    // ------------------------------------------------------------------ ranking
 
     private String top(OfflinePlayer player, String lp) {
         String[] a = lp.split("_");
@@ -119,6 +177,8 @@ public class DtcExpansion extends PlaceholderExpansion {
                 .replace("{player}", name).replace("{value}", value).replace("{pos}", String.valueOf(pos)));
     }
 
+    // ------------------------------------------------------------------ DTC
+
     private Dtc defaultDtc() {
         String cfg = pl.getConfig().getString("placeholders.default-dtc", "");
         if (!cfg.isEmpty() && pl.dtcs().get(cfg) != null) return pl.dtcs().get(cfg);
@@ -136,7 +196,7 @@ public class DtcExpansion extends PlaceholderExpansion {
             case "name":
                 return d.name;
             case "status":
-                return pl.dtcs().statusText(d);
+                return plainStatus(d);
             case "time_left":
                 return d.running ? pl.dtcs().fmt(d.remainingSeconds())
                         : Text.c(pl.getConfig().getString("placeholders.time-idle", "--:--"));
