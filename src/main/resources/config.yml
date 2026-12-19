@@ -3,10 +3,13 @@
 #  Colores: &a, &l, HEX con formato #RRGGBB (ej: #FDFF00&lM)
 #  Los DTC se guardan abajo en "dtcs:". Podés editar time, health,
 #  block y schedules a mano y usar /dtc reload.
+#
+#  IMPORTANTE: los horarios SIEMPRE entre comillas ("10:00").
+#  Sin comillas YAML los lee como número y se pierden.
 # ============================================================
 
 scheduler:
-  utc-offset-hours: -3      # GMT-3 (Argentina). Igual para todo el mundo.
+  timezone: "America/Argentina/Buenos_Aires"   # zona de TODOS los horarios
 
 defaults:
   time: 600                 # segundos que dura el DTC
@@ -22,12 +25,13 @@ countdown:
 display:
   heart: "❤"                # símbolo usado en {heart}
 
+# Cualquier ítem (incluida la mano vacía) y cualquier encantamiento quita vida.
+# Los jugadores en Creativo NUNCA pueden quitarle vida al DTC.
 core:
   damage-mode: "CLICK"      # CLICK (clic izquierdo) | BREAK (intento de romper/minar el bloque)
   hit-damage: 1             # corazones que quita cada golpe
   hit-cooldown-ms: 250
   reward-mode: "LAST_HIT"   # LAST_HIT (último golpe) | TOP_DAMAGE (más daño)
-  allow-creative: false
   keep-block-after-finish: true   # el bloque queda en su lugar y protegido al terminar
   max-health: 100000
   hit-sound: {key: "entity.arrow.hit_player", volume: 0.8, pitch: 1.4}
@@ -44,18 +48,46 @@ damage-feedback:
   chat: "&c¡Has quitado &f{damage} &c{hearts} al DTC! &7Vida restante: &f{hp}&7/&f{max}"
   actionbar: "&c{heart} &f{hp}&7/&f{max} &8| &7{dtc}"
 
-items:
-  wand: {material: GOLDEN_AXE, name: "&e&lWand &7de zSDtc", lore: ["&7Clic izquierdo: &fPosición 1", "&7Clic derecho: &fPosición 2"]}
-  start: {material: NETHER_STAR, name: "&6&lActivador &8» &f{dtc}", lore: ["&7Clic derecho para encender el DTC", "&8Ítem único, no se puede duplicar"]}
-
-bossbar:
+# ------------------------------------------------------------
+#  Hologramas automáticos (se crean al hacer /dtc create)
+#  Se usa SOLO el primer plugin instalado según "priority".
+#  Requiere PlaceholderAPI (zSDtc registra %zsdtc_...%).
+#  {dtc} se reemplaza por el nombre del DTC.
+# ------------------------------------------------------------
+holograms:
   enabled: true
-  title: "&c&l{name} &8» &f{left} &7| &c{heart} {hp}/{max}"
-  color: "RED"
-  style: "SEGMENTED_10"
-  progress: "TIME"          # TIME | HEALTH
-  visible-to: "ALL"         # ALL | WORLD | RADIUS | PERMISSION
-  radius: 100
+  require-papi: true
+  priority: ["G-Holo", "F-Holo", "D-Holo"]
+  name-prefix: "zsdtc_"
+  y-offset: 2.7             # altura sobre la cara superior del bloque núcleo
+  lines:
+    - "&c%zsdtc_name_{dtc}%"
+    - "&7¡Gana el DTC!"
+    - "%zsdtc_status_dtc_option_1_{dtc}%"
+    - "&c%zsdtc_health_{dtc}% - %zsdtc_max_health_{dtc}%"
+    - "&c%zsdtc_time_left_{dtc}%"
+    - "&c%zsdtc_next_start_{dtc}%"
+  providers:
+    # D-Holo (DecentHolograms): usa su API, no hace falta configurar comandos.
+    D-Holo:
+      mode: "API"
+      plugin-names: ["DecentHolograms"]
+    # AJUSTAR: los comandos de G-Holo y F-Holo son una suposición.
+    # Se ejecutan desde la consola. Tokens: {name} {world} {x} {y} {z} {line} {index}
+    G-Holo:
+      plugin-names: ["GHolo", "GHolograms"]
+      create: "gholo create {name} {world} {x} {y} {z}"
+      add-line: "gholo addline {name} {line}"
+      move: "gholo move {name} {world} {x} {y} {z}"
+      delete: "gholo delete {name}"
+      move-after-create: false
+    F-Holo:
+      plugin-names: ["FancyHolograms"]
+      create: "hologram create text {name}"
+      add-line: "hologram edit {name} addLine {line}"
+      move: "hologram edit {name} moveTo {x} {y} {z}"
+      delete: "hologram remove {name}"
+      move-after-create: true
 
 ranking:
   sort-by: "wins"           # wins | completed | participations | cores | rewards
@@ -70,10 +102,41 @@ placeholders:
   default-dtc: ""
   time-idle: "--:--"
   percent-suffix: "%"
+  none: "&7Sin horario"
+  # Estado para menús y mensajes del plugin (con colores)
   status-on: "&a&lENCENDIDO"
   status-off: "&c&lAPAGADO"
   status-paused: "&e&lPAUSADO"
-  none: "&7Sin horario"
+  # Estado para placeholders
+  status:
+    # %zsdtc_status% -> texto plano, sin colores
+    plain:
+      on: "ENCENDIDO"
+      off: "APAGADO"
+      paused: "PAUSADO"
+    # %zsdtc_status_dtc_on_option_1% / _off_option_1% / %zsdtc_status_dtc_option_1%
+    on: "&aENCENDIDO"
+    off: "&cAPAGADO"
+    paused: "&ePAUSADO"
+    # Opciones extra: option_2, option_3... (solo se usan si las definís)
+    options:
+      2:
+        on: "&a&lENCENDIDO"
+        off: "&c&lAPAGADO"
+        paused: "&e&lPAUSADO"
+
+items:
+  wand: {material: GOLDEN_AXE, name: "&e&lWand &7de zSDtc", lore: ["&7Clic izquierdo: &fPosición 1", "&7Clic derecho: &fPosición 2"]}
+  start: {material: NETHER_STAR, name: "&6&lActivador &8» &f{dtc}", lore: ["&7Clic derecho para encender el DTC", "&8Ítem único, no se puede duplicar"]}
+
+bossbar:
+  enabled: true
+  title: "&c&l{name} &8» &f{left} &7| &c{heart} {hp}/{max}"
+  color: "RED"
+  style: "SEGMENTED_10"
+  progress: "TIME"          # TIME | HEALTH
+  visible-to: "ALL"         # ALL | WORLD | RADIUS | PERMISSION
+  radius: 100
 
 announcements:
   pre-start:
@@ -161,6 +224,7 @@ gui:
     info: "&8DTC &7» &f{name}"
     rewards: "&8Rewards &7» &f{name}"
     bossbar: "&8BossBar &7» &f{name}"
+    schedule: "&8Horarios &7» &f{name}"
     fx: "&8Efectos &7» &f{name}"
     fx-edit: "&8{phase} &7» &f{name}"
     pick: "&8{kind} &7» &f{page}/{pages}"
@@ -191,11 +255,16 @@ gui:
     info-rewards: {slot: 15, material: CHEST, name: "&bRewards", lore: ["&7Administrar recompensas"]}
     info-bossbar: {slot: 16, material: DRAGON_HEAD, name: "&dBossBar", lore: ["&7Configurar la BossBar"]}
     info-effects: {slot: 19, material: FIREWORK_ROCKET, name: "&dEfectos y sonidos", lore: ["&7Editor de partículas y sonidos"]}
-    info-schedule: {slot: 20, material: COMPARATOR, name: "&9Horarios", lore: ["&7Actuales: &f{schedule}", "&eClic: &7agregar horario", "&eShift + derecho: &7borrar todos"]}
+    info-schedule: {slot: 20, material: COMPARATOR, name: "&9Horarios", lore: ["&7Actuales: &f{schedule}", "&eClic: &7administrar horarios"]}
     info-givestart: {slot: 21, material: NETHER_STAR, name: "&6Ítem activador", lore: ["&7Recibís un ítem único que enciende el DTC"]}
     info-health: {slot: 22, material: GOLDEN_APPLE, name: "&cVida: &f{hp}&7/&f{max}", lore: ["&7Vida máxima del DTC", "&eClic izq: &7+10  &eClic der: &7-10", "&eShift: &7±100"]}
     info-delete: {slot: 25, material: TNT, name: "&4Eliminar DTC", lore: ["&cShift + clic para confirmar"]}
     info-back: {slot: 31, material: ARROW, name: "&7Volver", lore: []}
+    sch-entry: {material: CLOCK, name: "&e&l{time}", lore: ["&7Zona: &f{zone}", "&eClic: &7modificar", "&cShift + clic derecho: &7eliminar"]}
+    sch-add: {slot: 49, material: EMERALD, name: "&aAgregar horario", lore: ["&7Formato HH:mm ({zone})"]}
+    sch-clear: {slot: 50, material: TNT, name: "&cBorrar todos", lore: ["&cShift + clic para confirmar"]}
+    sch-info: {slot: 53, material: COMPARATOR, name: "&9Próxima activación", lore: ["&f{next}", "&7Zona: &f{zone}"]}
+    sch-back: {slot: 45, material: ARROW, name: "&7Volver", lore: []}
     rewards-add: {slot: 49, material: HOPPER, name: "&aAgregar ítem de mi mano", lore: ["&7Guarda el ítem completo con todos sus datos"]}
     rewards-back: {slot: 45, material: ARROW, name: "&7Volver", lore: []}
     bb-toggle: {slot: 10, material: LEVER, name: "&eBossBar: &f{value}", lore: ["&7Clic para activar/desactivar"]}
@@ -247,13 +316,14 @@ messages:
   help:
     - "&6&lzSDtc &7- Destroy The Core"
     - "&e/dtc wand &7- Recibir la Wand"
-    - "&e/dtc create <dtc> &7- Crear con la selección"
+    - "&e/dtc create <dtc> &7- Crear con la selección (crea su holograma)"
     - "&e/dtc delete|start|stop|forcestop|pause|resume <dtc>"
     - "&e/dtc setblock <dtc> <bloque> &7| &e/dtc settime <dtc> <tiempo>"
     - "&e/dtc sethealth <dtc> <vida> &7- Vida (corazones) del DTC"
     - "&e/dtc givestart <dtc> [jugador] &7- Ítem activador"
     - "&e/dtc reward <dtc> <nombre> &7| &e/dtc reward remove|list <dtc>"
-    - "&e/dtc schedule <dtc> <HH:mm> &7| &e/dtc schedule remove <dtc> [HH:mm]"
+    - "&e/dtc schedule add|remove|list|edit <dtc> [HH:mm] [nuevo]"
+    - "&e/dtc hologram [dtc] &7- Recrear holograma(s)"
     - "&e/dtc gui &7| &e/dtc effects <dtc> &7| &e/dtc info <dtc> &7| &e/dtc list"
     - "&e/dtc top &7| &e/dtc stats [jugador] &7| &e/dtc stats reset <jugador|all>"
     - "&e/dtc reload"
@@ -294,10 +364,17 @@ messages:
   no-item: "&cTenés que tener un ítem en la mano."
   reward-header: "&6Rewards de &f{dtc}&6:"
   reward-line: " &8- &f{reward} &7x{amount} &8({material})"
-  schedule-added: "&aHorario &f{time} &a(GMT-3) agregado a &f{dtc}&a."
+  schedule-added: "&aHorario &f{time} &aagregado a &f{dtc}&a."
   schedule-removed: "&cHorario(s) de &f{dtc} &celiminado(s)."
-  schedule-invalid: "&cHora inválida. Usá HH:mm (GMT-3)."
+  schedule-edited: "&aHorario &f{old} &acambiado a &f{time} &aen &f{dtc}&a."
+  schedule-invalid: "&cHora inválida. Usá HH:mm."
   schedule-exists: "&cEse horario ya existe."
+  schedule-not-found: "&cEse horario no existe en &f{dtc}&c."
+  schedule-list-header: "&6Horarios de &f{dtc} &7({zone}):"
+  schedule-list-line: " &8- &f{time}"
+  schedule-none: "&7{dtc} no tiene horarios."
+  hologram-refreshed: "&aHolograma(s) actualizado(s)."
+  hologram-none: "&cNo hay un plugin de hologramas compatible (o falta PlaceholderAPI)."
   reloaded: "&aConfiguración recargada."
   pos-set: "&aPosición &f{n} &aguardada: &f{pos}"
   wand-given: "&aRecibiste la Wand."
@@ -306,11 +383,13 @@ messages:
   pending-delivered: "&aRecibiste tus recompensas pendientes."
   prompt-create: "&eEscribí en el chat el nombre del nuevo DTC (o &fcancel&e)."
   prompt-title: "&eEscribí el nuevo título de la BossBar (o &fcancel&e)."
-  prompt-schedule: "&eEscribí la hora HH:mm en GMT-3 (o &fcancel&e)."
+  prompt-schedule: "&eEscribí la hora HH:mm a agregar (o &fcancel&e)."
+  prompt-schedule-edit: "&eEscribí el nuevo horario HH:mm (o &fcancel&e)."
   prompt-search: "&eEscribí el texto a buscar (o &fcancel&e)."
   prompt-cancelled: "&cCancelado."
   confirm-delete: "&cUsá &fShift + clic &cpara confirmar."
   confirm-reset: "&cUsá &fShift + clic &cpara reiniciar las estadísticas."
+  confirm-clear: "&cUsá &fShift + clic &cpara borrar todos los horarios."
   list-header: "&6DTC existentes:"
   list-line: " &8- &f{dtc} {status} &7(bloque &f{block}&7, &f{time}&7)"
   list-empty: "&7No hay DTC creados."
@@ -337,7 +416,7 @@ messages:
     - " &7Duración: &f{time}"
     - " &7Vida: &f{hp}&7/&f{max}"
     - " &7Tiempo restante: &f{left}"
-    - " &7Horarios (GMT-3): &f{schedule}"
+    - " &7Horarios: &f{schedule}"
     - " &7Próxima activación: &f{next}"
     - " &7Rewards: &f{rewards}"
 
