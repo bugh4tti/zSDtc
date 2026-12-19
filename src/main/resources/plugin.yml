@@ -4,7 +4,7 @@ main: com.zs.zsdtc.ZSDtc
 api-version: '1.21'
 author: Bughatti
 description: Destroy The Core
-softdepend: [PlaceholderAPI]
+softdepend: [PlaceholderAPI, GHolo, GHolograms, FancyHolograms, DecentHolograms]
 
 commands:
   zsdtc:
@@ -27,10 +27,10 @@ permissions:
       zsdtc.ranking: true
       zsdtc.ranking.reset: true
   zsdtc.manage:
-    description: Gestión de DTC (wand, create, delete, start, stop, pause, givestart)
+    description: Gestión de DTC (wand, create, delete, start, stop, pause, givestart, hologram)
     default: op
   zsdtc.config:
-    description: Configuración (setblock, settime, reload, bossbar)
+    description: Configuración (setblock, settime, sethealth, reload, bossbar)
     default: op
   zsdtc.rewards:
     description: Administrar rewards
