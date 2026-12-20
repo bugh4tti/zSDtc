@@ -49,45 +49,26 @@ damage-feedback:
   actionbar: "&c{heart} &f{hp}&7/&f{max} &8| &7{dtc}"
 
 # ------------------------------------------------------------
-#  Hologramas automáticos (se crean al hacer /dtc create)
-#  Se usa SOLO el primer plugin instalado según "priority".
-#  Requiere PlaceholderAPI (zSDtc registra %zsdtc_...%).
-#  {dtc} se reemplaza por el nombre del DTC.
+#  Hologramas propios de zSDtc (se crean solos al hacer /dtc create).
+#  No necesitan G-Holo, F-Holo ni D-Holo.
+#  Tokens: {name} {status} {hp} {max} {percent} {timer} {left} {next}
+#          {heart} {block} {time} {schedule} {rewards}
+#  {timer} = tiempo restante si está encendido, o --:-- si está apagado
+#  Después de cambiar algo acá: /dtc reload
 # ------------------------------------------------------------
 holograms:
   enabled: true
-  require-papi: true
-  priority: ["G-Holo", "F-Holo", "D-Holo"]
-  name-prefix: "zsdtc_"
-  y-offset: 2.7             # altura sobre la cara superior del bloque núcleo
+  y-offset: 2.2             # altura sobre la cara superior del bloque núcleo
+  line-width: 300
+  view-range: 1.0
+  shadow: true
   lines:
-    - "&c%zsdtc_name_{dtc}%"
+    - "&c{name}"
     - "&7¡Gana el DTC!"
-    - "%zsdtc_status_dtc_option_1_{dtc}%"
-    - "&c%zsdtc_health_{dtc}% - %zsdtc_max_health_{dtc}%"
-    - "&c%zsdtc_time_left_{dtc}%"
-    - "&c%zsdtc_next_start_{dtc}%"
-  providers:
-    # D-Holo (DecentHolograms): usa su API, no hace falta configurar comandos.
-    D-Holo:
-      mode: "API"
-      plugin-names: ["DecentHolograms"]
-    # AJUSTAR: los comandos de G-Holo y F-Holo son una suposición.
-    # Se ejecutan desde la consola. Tokens: {name} {world} {x} {y} {z} {line} {index}
-    G-Holo:
-      plugin-names: ["GHolo", "GHolograms"]
-      create: "gholo create {name} {world} {x} {y} {z}"
-      add-line: "gholo addline {name} {line}"
-      move: "gholo move {name} {world} {x} {y} {z}"
-      delete: "gholo delete {name}"
-      move-after-create: false
-    F-Holo:
-      plugin-names: ["FancyHolograms"]
-      create: "hologram create text {name}"
-      add-line: "hologram edit {name} addLine {line}"
-      move: "hologram edit {name} moveTo {x} {y} {z}"
-      delete: "hologram remove {name}"
-      move-after-create: true
+    - "{status}"
+    - "&c{hp} - {max}"
+    - "&c{timer}"
+    - "&c{next}"
 
 ranking:
   sort-by: "wins"           # wins | completed | participations | cores | rewards
@@ -103,11 +84,11 @@ placeholders:
   time-idle: "--:--"
   percent-suffix: "%"
   none: "&7Sin horario"
-  # Estado para menús y mensajes del plugin (con colores)
+  # Estado para menús, mensajes y hologramas del plugin (con colores)
   status-on: "&a&lENCENDIDO"
   status-off: "&c&lAPAGADO"
   status-paused: "&e&lPAUSADO"
-  # Estado para placeholders
+  # Estado para placeholders de PlaceholderAPI
   status:
     # %zsdtc_status% -> texto plano, sin colores
     plain:
@@ -374,7 +355,7 @@ messages:
   schedule-list-line: " &8- &f{time}"
   schedule-none: "&7{dtc} no tiene horarios."
   hologram-refreshed: "&aHolograma(s) actualizado(s)."
-  hologram-none: "&cNo hay un plugin de hologramas compatible (o falta PlaceholderAPI)."
+  hologram-none: "&cNo se pudo crear el holograma (¿el mundo del DTC está cargado?)."
   reloaded: "&aConfiguración recargada."
   pos-set: "&aPosición &f{n} &aguardada: &f{pos}"
   wand-given: "&aRecibiste la Wand."
